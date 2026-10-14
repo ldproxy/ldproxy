@@ -44,14 +44,16 @@ import java.util.concurrent.ConcurrentMap;
  * @langEn The properties that should be excluded for each feature. The parameter value is a
  *     comma-separated list of property names. The name of an object excludes the whole object, a
  *     path such as `address.street` excludes only that member of the object. By default, all
- *     feature properties with a value are returned. An empty value excludes no property. The
- *     parameter must not be used together with the "properties" parameter.
+ *     feature properties with a value are returned. An empty value excludes no property. In formats
+ *     with a separate feature identifier, for example GeoJSON or GML, the identifier is always
+ *     included. The parameter must not be used together with the "properties" parameter.
  * @langDe Die Eigenschaften, die für jedes Feature ausgeschlossen werden sollen. Der Parameterwert
  *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts schließt das
  *     ganze Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
  *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben. Ein leerer Wert schließt
- *     keine Eigenschaft aus. Der Parameter darf nicht zusammen mit dem Parameter "properties"
- *     verwendet werden.
+ *     keine Eigenschaft aus. In Formaten mit einem eigenen Feature-Identifikator, zum Beispiel
+ *     GeoJSON oder GML, ist dieser immer enthalten. Der Parameter darf nicht zusammen mit dem
+ *     Parameter "properties" verwendet werden.
  */
 @Singleton
 @AutoBind
@@ -84,7 +86,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, all feature properties with a value are returned. An empty value excludes no property. The parameter must not be used together with the 'properties' parameter.";
+    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, all feature properties with a value are returned. An empty value excludes no property. In formats with a separate feature identifier, for example GeoJSON or GML, the identifier is always included. The parameter must not be used together with the 'properties' parameter.";
   }
 
   @Override
