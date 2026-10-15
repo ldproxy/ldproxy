@@ -110,6 +110,22 @@ class ParameterExtensionSpec extends Specification {
         new ArraySchema().items(new IntegerSchema())          || '45,4a' || 'integer'
     }
 
+    def 'an empty item in a list is validated, an empty value is an empty list'() {
+        expect:
+        parameter(schema).validate(null, Optional.empty(), [value]).isPresent() == invalid
+
+        where:
+        schema                                                       || value     || invalid
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || 'a,b'     || false
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || ''        || false
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || 'a,,b'    || true
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || 'a,'      || true
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || ',a'      || true
+        new ArraySchema().items(new StringSchema()._enum(['a', 'b'])) || ','       || true
+        new ArraySchema().items(new IntegerSchema())                  || '45,,46'  || true
+        new ArraySchema().items(new StringSchema()).minItems(1)       || ''        || true
+    }
+
     def 'the constraints of a string schema are still applied'() {
         expect:
         parameter(new StringSchema().pattern('^[A-Z]{2}$')).validate(null, Optional.empty(), [value]).isPresent() == invalid
