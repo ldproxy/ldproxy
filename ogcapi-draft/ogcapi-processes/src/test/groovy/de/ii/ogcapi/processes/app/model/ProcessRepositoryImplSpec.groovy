@@ -7,7 +7,9 @@
  */
 package de.ii.ogcapi.processes.app.model
 
+import dagger.Lazy
 import de.ii.ogcapi.processes.domain.model.ImmutableProcessData
+import de.ii.ogcapi.processes.domain.model.ProcessContribution
 import de.ii.ogcapi.processes.domain.model.ProcessData
 import de.ii.xtraplatform.base.domain.resiliency.VolatileRegistry
 import de.ii.xtraplatform.values.domain.Identifier
@@ -20,6 +22,7 @@ class ProcessRepositoryImplSpec extends Specification {
 
     // the content of the value store, changed by the tests like a reload of the values
     Map<Identifier, ProcessData> stored = new LinkedHashMap<>()
+    Map<String, ProcessData> contributed = new LinkedHashMap<>()
     ProcessRepositoryImpl repository
 
     def setup() {
@@ -28,9 +31,11 @@ class ProcessRepositoryImplSpec extends Specification {
         values.get(_ as Identifier) >> { Identifier identifier -> stored.get(identifier) }
         ValueStore valueStore = Stub(ValueStore)
         valueStore.forType(ProcessData) >> values
+        ProcessContribution contribution = { String apiId -> apiId == "api1" ? contributed : [:] } as ProcessContribution
+        Lazy<Set<ProcessContribution>> contributions = { -> [contribution] as Set } as Lazy
         VolatileRegistry volatileRegistry = Stub(VolatileRegistry)
         volatileRegistry.onAvailable(*_) >> CompletableFuture.completedFuture(null)
-        repository = new ProcessRepositoryImpl(valueStore, volatileRegistry)
+        repository = new ProcessRepositoryImpl(valueStore, volatileRegistry, contributions)
         repository.onStart(false).toCompletableFuture().join()
     }
 
@@ -78,4 +83,17 @@ class ProcessRepositoryImplSpec extends Specification {
         repository.getAll("api1").get("Sum").getVersion() == "global"
     }
 
+    def "a stored process wins over a contributed process with the same id"() {
+        given:
+        contributed.put("Sum", process("Sum", "contributed"))
+        contributed.put("Workflow", process("Workflow", "contributed"))
+
+        when:
+        stored.put(Identifier.from("Sum", "api1"), process("Sum", "stored"))
+
+        then:
+        repository.getDirect("api1", "Sum").getVersion() == "stored"
+        repository.getAll("api1").collectEntries { id, p -> [id, p.getVersion()] } ==
+                [Sum: "stored", Workflow: "contributed"]
+    }
 }
