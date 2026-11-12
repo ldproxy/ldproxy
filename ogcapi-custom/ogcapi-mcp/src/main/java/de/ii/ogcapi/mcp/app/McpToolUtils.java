@@ -11,6 +11,7 @@ import de.ii.ogcapi.collections.queryables.domain.QueryParameterTemplateQueryabl
 import de.ii.ogcapi.features.search.domain.QueryParameterTemplateParameter;
 import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
 import de.ii.ogcapi.foundation.domain.ApiEndpointDefinition;
+import de.ii.ogcapi.foundation.domain.ApiOperation;
 import de.ii.ogcapi.foundation.domain.EndpointExtension;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApi;
@@ -24,6 +25,7 @@ import de.ii.ogcapi.mcp.domain.McpTool;
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -213,6 +215,7 @@ public class McpToolUtils {
               return (McpTool)
                   new ImmutableMcpTool.Builder()
                       .id(STORED_QUERY_PREFIX + queryId)
+                      .operation(operation(resourceMapByQueryId.get(queryId), "executeStoredQuery"))
                       .name("Stored Query - " + queryId)
                       // what the tool is for first, clients may only show the beginning
                       .description(
@@ -402,6 +405,7 @@ public class McpToolUtils {
               return (McpTool)
                   new ImmutableMcpTool.Builder()
                       .id(COLLECTION_QUERY_PREFIX + collectionId)
+                      .operation(operation(e.getValue(), "getItems"))
                       .name(
                           "Collection Query - "
                               + apiData.getCollections().get(collectionId).getLabel())
@@ -412,6 +416,15 @@ public class McpToolUtils {
                       .build();
             })
         .toList();
+  }
+
+  // the operation that a tool executes, the GET operation if the resource has several
+  static Optional<ApiOperation> operation(OgcApiResource resource, String operationId) {
+    return resource.getOperations().entrySet().stream()
+        .filter(entry -> entry.getValue().getOperationId().contains(operationId))
+        .sorted(Comparator.comparing(entry -> !"GET".equals(entry.getKey())))
+        .map(Entry::getValue)
+        .findFirst();
   }
 
   // the result of a tool call states the offset of the next page, if there is one (see

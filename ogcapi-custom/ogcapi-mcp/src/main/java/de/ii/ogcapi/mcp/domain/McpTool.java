@@ -8,8 +8,10 @@
 package de.ii.ogcapi.mcp.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import de.ii.ogcapi.foundation.domain.ApiOperation;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
 import java.util.List;
+import java.util.Optional;
 import org.immutables.value.Value;
 
 @Value.Immutable
@@ -44,4 +46,8 @@ public interface McpTool {
 
   @JsonIgnore
   List<OgcApiQueryParameter> getQueryParameters();
+
+  /** The operation of the API that the tool executes. */
+  @JsonIgnore
+  Optional<ApiOperation> getOperation();
 }

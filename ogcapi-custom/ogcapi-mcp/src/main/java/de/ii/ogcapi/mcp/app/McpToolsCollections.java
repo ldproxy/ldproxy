@@ -17,7 +17,6 @@ import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
-import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
@@ -29,13 +28,11 @@ import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.features.domain.FeatureProvider;
 import de.ii.xtraplatform.features.domain.FeatureQuery;
 import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /** The features of the collections, a tool per collection. */
 final class McpToolsCollections implements McpToolSource {
@@ -98,8 +95,7 @@ final class McpToolsCollections implements McpToolSource {
       Optional<ApiRequestContext> mcpRequest)
       throws IOException {
     String collectionId = tool.getId().substring(PREFIX.length());
-    String result =
-        handleCollectionQuery(api, mcpRequest, collectionId, arguments, tool.getQueryParameters());
+    String result = handleCollectionQuery(api, mcpRequest, tool, collectionId, arguments);
 
     return McpServerImpl.forToolResult(mcpObjectMapper.readValue(result, Map.class));
   }
@@ -107,10 +103,11 @@ final class McpToolsCollections implements McpToolSource {
   private String handleCollectionQuery(
       OgcApi api,
       Optional<ApiRequestContext> mcpRequest,
+      McpTool tool,
       String collectionId,
-      Map<String, Object> parameters,
-      List<OgcApiQueryParameter> queryParameters) {
+      Map<String, Object> parameters) {
     OgcApiDataV2 apiData = api.getData();
+    List<OgcApiQueryParameter> queryParameters = tool.getQueryParameters();
 
     Map<String, String> stringParams =
         McpInternalRequests.queryParameterValues(
@@ -163,13 +160,9 @@ final class McpToolsCollections implements McpToolSource {
     ApiRequestContext requestContext =
         McpInternalRequests.internalRequest(
                 appContext, api, mcpRequest, stringParams, "collections", collectionId, "items")
-            .mediaType(
-                new ImmutableApiMediaType.Builder()
-                    .type(new MediaType("application", "geo+json"))
-                    .label("GeoJSON")
-                    .parameter("json")
-                    .build())
-            .alternateMediaTypes(Set.of())
+            .mediaType(McpInternalRequests.GEOJSON)
+            .alternateMediaTypes(
+                McpInternalRequests.alternateMediaTypes(tool, McpInternalRequests.GEOJSON))
             .queryParameterSet(parameterSet)
             .build();
 
