@@ -35,7 +35,7 @@ public class HeaderMcpProtocolVersion extends AbstractHeaderMcp {
   @Override
   public String getDescription() {
     return "The version of the Model Context Protocol that the request uses, for example"
-        + " `2025-11-25`. A client of the revision 2026-07-28 or later sends it with every"
+        + " `2026-07-28`. A client of the revision 2026-07-28 or later sends it with every"
         + " request; a client of an earlier revision sends it with every request after"
         + " `initialize`.";
   }
