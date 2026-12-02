@@ -130,7 +130,7 @@ paths:
 
     def "a step request has the URL of the server, the headers of the step and JSON content"() {
         given:
-        http.responses["https://api.example.com/v1/items?q=a+b"] = { String method ->
+        http.responses["https://api.example.com/v1/items?q=a%20b"] = { String method ->
             response(201, '{"id": 1}', ["content-type": "application/json", "location": "https://api.example.com/v1/items/1"]) }
         def operation = apis().api(DOCUMENT, 1000).operation("addItem").get()
         def request = new StepRequest(operation.apiId(), "addItem", "POST", "/items", [:], [q: "a b"], ["x-api-key": "k"], Optional.of([name: "n"]), operation.server())
@@ -141,7 +141,7 @@ paths:
         then:
         with(http.sent.last()) {
             method == "POST"
-            url == "https://api.example.com/v1/items?q=a+b"
+            url == "https://api.example.com/v1/items?q=a%20b"
             headers["x-api-key"] == "k"
             headers["content-type"] == "application/json"
             headers.accept.startsWith("application/json")
