@@ -29,6 +29,16 @@ class RequestContextRawQuerySpec extends Specification {
         AbstractRequestContext.withQuery(new URICustomizer(REQUEST_URI), "q=a b|c&naam=Bühl").orElseThrow().build().getRawQuery() == "q=a%20b%7Cc&naam=B%C3%BChl"
     }
 
+    def 'a plus sign in the query is a space and written as %20, an encoded plus sign is kept'() {
+        when:
+        URICustomizer uri = AbstractRequestContext.withQuery(new URICustomizer(REQUEST_URI), "filter=status+%3D+%27Pand+gesloopt%27&datetime=2016-11-13T12:00:00%2B01:00&f=json").orElseThrow()
+
+        then:
+        uri.getFirstQueryParam("filter").getValue() == "status = 'Pand gesloopt'"
+        uri.getFirstQueryParam("datetime").getValue() == "2016-11-13T12:00:00+01:00"
+        uri.copy().removeParameters("f").setParameter("offset", "10").toString() == "https://example.org/bag/collections/pand/items?filter=status%20%3D%20%27Pand%20gesloopt%27&datetime=2016-11-13T12%3A00%3A00%2B01%3A00&offset=10"
+    }
+
     def 'a query with an invalid escape sequence is not used'() {
         expect:
         AbstractRequestContext.withQuery(new URICustomizer(REQUEST_URI), "q=100%zz").isEmpty()

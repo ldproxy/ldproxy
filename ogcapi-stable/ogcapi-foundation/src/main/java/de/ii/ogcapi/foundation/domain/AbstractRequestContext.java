@@ -76,11 +76,16 @@ public abstract class AbstractRequestContext implements ApiRequestContext {
     }
   }
 
+  // a '+' is a space, as the API decodes the query parameters; the URICustomizer would keep it as
+  // a plus sign and write %2B, so the links would have a different query; a space is always
+  // written as %20
   private static String encodeNotAllowed(String rawQuery) {
     StringBuilder query = new StringBuilder(rawQuery.length());
     for (byte b : rawQuery.getBytes(StandardCharsets.UTF_8)) {
       char c = (char) (b & 0xFF);
-      if (c < 0x80 && QUERY_CHARACTERS.indexOf(c) >= 0) {
+      if (c == '+') {
+        query.append("%20");
+      } else if (c < 0x80 && QUERY_CHARACTERS.indexOf(c) >= 0) {
         query.append(c);
       } else {
         query.append('%').append(HEX.charAt(c >> 4)).append(HEX.charAt(c & 0xF));
