@@ -486,6 +486,23 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         : Optional.empty();
   }
 
+  // like the API, the message of an invalid argument includes the reason, which is often in the
+  // cause, for example the error of the CQL2 parser for an invalid filter
+  private static String argumentErrorMessage(Throwable error) {
+    String message = error.getMessage();
+    Throwable cause = error.getCause();
+    if (error instanceof IllegalArgumentException
+        && Objects.nonNull(cause)
+        && cause != error
+        && Objects.nonNull(cause.getMessage())
+        && (Objects.isNull(message) || !message.contains(cause.getMessage()))) {
+      return Objects.isNull(message)
+          ? cause.getMessage()
+          : String.format("%s: %s", message, cause.getMessage());
+    }
+    return message;
+  }
+
   // the error of a tool call as the model sees it: the message of an error in the arguments, so the
   // call can be corrected; for an error of the server only that it is one, like the API does, since
   // its message (for example of the database) does not help the client and may disclose internals
@@ -500,7 +517,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         if (LOGGER.isDebugEnabled()) {
           LOGGER.debug("Error in the call of MCP tool '{}': {}", toolId, e.getMessage());
         }
-        return prefix + e.getMessage();
+        return prefix + argumentErrorMessage(e);
       }
       if (e instanceof VolatileUnavailableException) {
         LogContext.errorAsWarn(LOGGER, error, "Error executing MCP tool '{}'", toolId);

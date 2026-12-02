@@ -185,6 +185,19 @@ class McpToolResultSpec extends Specification {
         new RuntimeException("wrapped", new IllegalArgumentException("bad filter")) | "bad filter"
     }
 
+    def 'an invalid argument includes the reason given by its cause, like the API'() {
+        expect:
+        McpServerImpl.toolError("collection_x", error) == "Error executing tool 'collection_x': " + message
+
+        where:
+        error                                                                                                   | message
+        new IllegalArgumentException("The parameter 'filter' is invalid", new RuntimeException("line 1:7 mismatched input")) | "The parameter 'filter' is invalid: line 1:7 mismatched input"
+        new RuntimeException("wrapped", new IllegalArgumentException("The parameter 'filter' is invalid", new RuntimeException("line 1:7"))) | "The parameter 'filter' is invalid: line 1:7"
+        new IllegalArgumentException(new RuntimeException("line 1:7"))                                         | "java.lang.RuntimeException: line 1:7"
+        new IllegalArgumentException(null, new RuntimeException("line 1:7"))                                   | "line 1:7"
+        new IllegalArgumentException("The parameter 'filter' is invalid", new RuntimeException())               | "The parameter 'filter' is invalid"
+    }
+
     def 'an error in the arguments is logged without a stacktrace'() {
         given:
         def logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(McpServerImpl)
