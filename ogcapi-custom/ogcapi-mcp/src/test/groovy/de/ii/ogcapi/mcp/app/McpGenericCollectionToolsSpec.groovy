@@ -34,6 +34,8 @@ class McpGenericCollectionToolsSpec extends Specification {
             .collectionTools(McpConfiguration.CollectionTools.GENERIC)
             .build()
 
+    static final Set<String> WITH_GEOMETRY = ['building', 'road'] as Set
+
     static OgcApiDataV2 apiData() {
         new ImmutableOgcApiDataV2.Builder()
                 .id('places')
@@ -95,27 +97,28 @@ class McpGenericCollectionToolsSpec extends Specification {
         tools.put('road', collectionTool('road', ['name', 'geometry'], road, []))
 
         when:
-        def hint = McpGenericCollectionTools.geometryHint(apiData(), tools)
+        def hint = McpGenericCollectionTools.geometryHint(apiData(), tools, withGeometry as Set)
 
         then:
         hint.get().startsWith(start)
         hint.get().endsWith('name it in properties or give an empty exclude-properties.')
 
         where:
-        road         | start
-        ['geometry'] | 'By default, the result has no geometry, it is needed'
-        []           | 'By default, the result has no geometry in the collections building, it is needed'
+        road         | withGeometry         | start
+        ['geometry'] | ['building', 'road'] | 'By default, the result has no geometry, it is needed'
+        []           | ['building', 'road'] | 'By default, the result has no geometry in the collections building, it is needed'
+        []           | ['building']         | 'By default, the result has no geometry, it is needed'
     }
 
     def 'without the option, the query tool has no note on the geometry'() {
         expect:
-        McpGenericCollectionTools.geometryHint(apiData(), collectionTools()).isEmpty()
-        !McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools())[0].description.contains('no geometry')
+        McpGenericCollectionTools.geometryHint(apiData(), collectionTools(), WITH_GEOMETRY).isEmpty()
+        !McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools(), WITH_GEOMETRY)[0].description.contains('no geometry')
     }
 
     def 'two tools for all collections, the collection is a required argument'() {
         when:
-        def tools = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools())
+        def tools = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools(), WITH_GEOMETRY)
 
         then:
         tools*.id == ['collection_query', 'collection_describe']
@@ -125,7 +128,7 @@ class McpGenericCollectionToolsSpec extends Specification {
 
     def 'the query tool lists the collections and accepts the queryables as arguments of their own'() {
         when:
-        def query = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools())[0]
+        def query = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools(), WITH_GEOMETRY)[0]
 
         then:
         query.inputSchema.properties.keySet() == ['collection', 'limit', 'properties', 'exclude-properties'] as Set
@@ -138,7 +141,7 @@ class McpGenericCollectionToolsSpec extends Specification {
 
     def 'an argument that is the same in all collections keeps its schema, the others lose the collection-specific values'() {
         when:
-        def arguments = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools())[0].inputSchema.properties
+        def arguments = McpGenericCollectionTools.tools(apiData(), GENERIC, collectionTools(), WITH_GEOMETRY)[0].inputSchema.properties
 
         then:
         arguments.limit.maximum == 1000
@@ -150,7 +153,7 @@ class McpGenericCollectionToolsSpec extends Specification {
 
     def 'without collections there are no tools'() {
         expect:
-        McpGenericCollectionTools.tools(apiData(), GENERIC, [:]).isEmpty()
+        McpGenericCollectionTools.tools(apiData(), GENERIC, [:], [] as Set).isEmpty()
     }
 
     def 'a call names a collection with a tool'() {
