@@ -96,6 +96,23 @@ public interface McpConfiguration extends ExtensionConfiguration {
   List<String> getFilterOnlyQueryables();
 
   /**
+   * @langEn If set to `false`, the tools of the collections return the geometry only on request:
+   *     the geometry properties are added to the properties that the argument `exclude-properties`
+   *     leaves out by default. A call asks for the geometry with an empty `exclude-properties` or
+   *     by naming it in `properties`. Most questions do not need the geometry, which is often the
+   *     largest part of a result. Requires the building block "Projections".
+   * @langDe Wenn auf `false` gesetzt, liefern die Tools der Collections die Geometrie nur auf
+   *     Anfrage: Die Geometrie-Eigenschaften werden zu den Eigenschaften hinzugefügt, die das
+   *     Argument `exclude-properties` standardmäßig auslässt. Ein Aufruf fordert die Geometrie mit
+   *     einem leeren `exclude-properties` an oder indem er sie in `properties` nennt. Die meisten
+   *     Fragen benötigen die Geometrie nicht, die oft den größten Teil eines Ergebnisses ausmacht.
+   *     Erfordert das Modul "Projections".
+   * @default true
+   * @since v5.0
+   */
+  Optional<Boolean> getGeometryByDefault();
+
+  /**
    * @langEn The maximum size of a tool result, in characters of its JSON text. A larger result is
    *     not returned: the call fails with a message that states the size of the result and the
    *     number of features, suggests how to ask for less, and links the complete result in the HTTP

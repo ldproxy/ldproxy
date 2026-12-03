@@ -28,11 +28,14 @@ import de.ii.ogcapi.mcp.domain.McpTool;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.features.domain.FeatureProvider;
 import de.ii.xtraplatform.features.domain.FeatureQuery;
+import io.swagger.v3.oas.models.media.Schema;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** The features of the collections, a tool per collection. */
@@ -50,7 +53,7 @@ final class McpToolsCollections implements McpToolSource {
           "offset",
           "sortby",
           "properties",
-          "exclude-properties",
+          McpToolUtils.EXCLUDE_PROPERTIES,
           "filter",
           "zoom-level",
           "crs");
@@ -88,7 +91,7 @@ final class McpToolsCollections implements McpToolSource {
   @Override
   public List<McpTool> getTools(OgcApi api, McpConfiguration configuration) {
     return McpToolUtils.filterAndCreateCollections(
-        configuration, api, extensionRegistry, PARAMETERS);
+        configuration, api, extensionRegistry, providers, PARAMETERS);
   }
 
   @Override
@@ -111,6 +114,34 @@ final class McpToolsCollections implements McpToolSource {
     return McpServerImpl.forToolResult(mcpObjectMapper.readValue(result, Map.class));
   }
 
+  // the default of the argument exclude-properties in the tool definition
+  private static Object argumentDefault(McpTool tool) {
+    Map<String, Schema> arguments = tool.getInputSchema().getProperties();
+    Schema<?> argument =
+        Objects.nonNull(arguments) ? arguments.get(McpToolUtils.EXCLUDE_PROPERTIES) : null;
+    return Objects.nonNull(argument) ? argument.getDefault() : null;
+  }
+
+  /**
+   * The arguments of a call with the default of exclude-properties in the tool definition, if the
+   * call selects no properties itself and the default differs from the one of the query parameter,
+   * which the query applies anyway; it differs if the geometry is only returned on request (see
+   * McpToolUtils.withGeometryExcluded). The default is passed as an argument, so that the links in
+   * the result, for example to the next page, keep it.
+   */
+  static Map<String, Object> withDefaultExclusions(
+      Map<String, Object> arguments, Object argumentDefault, Object parameterDefault) {
+    if (Objects.nonNull(arguments.get("properties"))
+        || Objects.nonNull(arguments.get(McpToolUtils.EXCLUDE_PROPERTIES))
+        || Objects.isNull(argumentDefault)
+        || argumentDefault.equals(parameterDefault)) {
+      return arguments;
+    }
+    Map<String, Object> withDefault = new LinkedHashMap<>(arguments);
+    withDefault.put(McpToolUtils.EXCLUDE_PROPERTIES, argumentDefault);
+    return withDefault;
+  }
+
   private String handleCollectionQuery(
       OgcApi api,
       Optional<ApiRequestContext> mcpRequest,
@@ -122,7 +153,17 @@ final class McpToolsCollections implements McpToolSource {
 
     Map<String, String> stringParams =
         McpInternalRequests.queryParameterValues(
-            parameters, queryParameters, param -> param.getSchema(apiData, collectionId));
+            withDefaultExclusions(
+                parameters,
+                argumentDefault(tool),
+                queryParameters.stream()
+                    .filter(param -> McpToolUtils.EXCLUDE_PROPERTIES.equals(param.getName()))
+                    .findFirst()
+                    .map(param -> param.getSchema(apiData, collectionId))
+                    .map(Schema::getDefault)
+                    .orElse(null)),
+            queryParameters,
+            param -> param.getSchema(apiData, collectionId));
 
     QueryParameterSet parameterSet = QueryParameterSet.of(queryParameters, stringParams);
 

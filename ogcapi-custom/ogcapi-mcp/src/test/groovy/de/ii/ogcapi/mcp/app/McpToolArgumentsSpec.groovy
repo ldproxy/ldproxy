@@ -145,6 +145,35 @@ class McpToolArgumentsSpec extends Specification {
         argument.title == "name"
     }
 
+    def 'if the geometry is only returned on request, exclude-properties also leaves out the geometry by default'() {
+        given:
+        def schema = new ArraySchema().items(new StringSchema()._enum(["name", "height", "geometry"]))
+        schema.setDefault(["height"])
+        def argument = McpToolUtils.argumentSchema(parameter("exclude-properties", "a long description"), schema, [])
+
+        when: 'the second geometry is not a property that the parameter can exclude'
+        McpToolUtils.withGeometryExcluded(argument, schema, ["geometry", "position"])
+
+        then:
+        argument.default == ["height", "geometry"]
+        argument.description.endsWith("The default includes the geometry (geometry), which is needed only for maps and spatial calculations.")
+        schema.default == ["height"]
+    }
+
+    def 'without geometry properties, the default of exclude-properties is not changed'() {
+        given:
+        def schema = new ArraySchema().items(new StringSchema()._enum(["name", "height"]))
+        def argument = McpToolUtils.argumentSchema(parameter("exclude-properties", "a long description"), schema, [])
+        def description = argument.description
+
+        when:
+        McpToolUtils.withGeometryExcluded(argument, schema, [])
+
+        then:
+        argument.default == null
+        argument.description == description
+    }
+
     def 'the alternatives of an array argument are not turned into objects'() {
         given: 'a schema like the one of bbox'
         def schema = new ArraySchema()
