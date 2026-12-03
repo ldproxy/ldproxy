@@ -246,6 +246,21 @@ public class McpToolUtils {
       ExtensionRegistry extensionRegistry,
       FeaturesCoreProviders providers,
       List<String> allowedNames) {
+    return filterAndCreateCollections(
+        mcpConfiguration, api, extensionRegistry, providers, allowedNames, true);
+  }
+
+  /**
+   * @param withFilterOnlyQueryables whether the queryables that are only available in the argument
+   *     filter are left out of the arguments, see McpConfiguration.getFilterOnlyQueryables()
+   */
+  public static List<McpTool> filterAndCreateCollections(
+      McpConfiguration mcpConfiguration,
+      OgcApi api,
+      ExtensionRegistry extensionRegistry,
+      FeaturesCoreProviders providers,
+      List<String> allowedNames,
+      boolean withFilterOnlyQueryables) {
 
     OgcApiDataV2 apiData = api.getData();
     List<ApiEndpointDefinition> definitions =
@@ -310,10 +325,12 @@ public class McpToolUtils {
             e -> {
               String collectionId = e.getKey();
               List<String> filterOnly =
-                  apiData
-                      .getExtension(McpConfiguration.class, collectionId)
-                      .map(McpConfiguration::getFilterOnlyQueryables)
-                      .orElse(mcpConfiguration.getFilterOnlyQueryables());
+                  withFilterOnlyQueryables
+                      ? apiData
+                          .getExtension(McpConfiguration.class, collectionId)
+                          .map(McpConfiguration::getFilterOnlyQueryables)
+                          .orElse(mcpConfiguration.getFilterOnlyQueryables())
+                      : List.of();
               // the queryables that are only available in filter are not arguments in the tool
               // definition, but still accepted in a call: clients that take the API description
               // literally pass any queryable as an argument
@@ -516,7 +533,7 @@ public class McpToolUtils {
 
   // shorter descriptions of the query parameters of the features than in the API definition; the
   // tool definitions are part of the context of every request of a client
-  private static final Map<String, String> ARGUMENT_DESCRIPTIONS =
+  static final Map<String, String> ARGUMENT_DESCRIPTIONS =
       Map.of(
           "bbox",
           "Only objects that intersect this box in WGS 84: min lon, min lat, max lon, max lat.",

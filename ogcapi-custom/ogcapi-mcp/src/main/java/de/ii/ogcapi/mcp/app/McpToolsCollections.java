@@ -28,15 +28,19 @@ import de.ii.ogcapi.mcp.domain.McpTool;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.features.domain.FeatureProvider;
 import de.ii.xtraplatform.features.domain.FeatureQuery;
+import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.media.Schema;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /** The features of the collections, a tool per collection. */
 final class McpToolsCollections implements McpToolSource {
@@ -65,6 +69,8 @@ final class McpToolsCollections implements McpToolSource {
   private final FeaturesCoreQueriesHandler featuresCoreQueriesHandler;
   private final ApiRequestAuthorizer apiRequestAuthorizer;
   private final ObjectMapper mcpObjectMapper;
+  // the tools per collection behind the generic tools, by API id
+  private final Map<String, CachedTools> collectionTools = new ConcurrentHashMap<>();
 
   McpToolsCollections(
       AppContext appContext,
@@ -90,9 +96,40 @@ final class McpToolsCollections implements McpToolSource {
 
   @Override
   public List<McpTool> getTools(OgcApi api, McpConfiguration configuration) {
+    if (McpGenericCollectionTools.isGeneric(configuration)) {
+      return McpGenericCollectionTools.tools(
+          api.getData(), configuration, collectionTools(api, configuration));
+    }
     return McpToolUtils.filterAndCreateCollections(
         configuration, api, extensionRegistry, providers, PARAMETERS);
   }
+
+  /**
+   * The tools per collection behind the generic tools, by collection id. All queryables are
+   * arguments, the generic query tool accepts each of them. They are kept until the API changes.
+   */
+  private Map<String, McpTool> collectionTools(OgcApi api, McpConfiguration configuration) {
+    String cacheKey = api.getId() + "/" + api.getData().getStableHash();
+    CachedTools cached = collectionTools.get(api.getId());
+    if (Objects.nonNull(cached) && cached.cacheKey().equals(cacheKey)) {
+      return cached.tools();
+    }
+    Map<String, McpTool> byId =
+        McpToolUtils.filterAndCreateCollections(
+                configuration, api, extensionRegistry, providers, PARAMETERS, false)
+            .stream()
+            .collect(
+                Collectors.toMap(tool -> tool.getId().substring(PREFIX.length()), tool -> tool));
+    // in the order of the collections of the API
+    Map<String, McpTool> tools = new LinkedHashMap<>();
+    api.getData().getCollections().keySet().stream()
+        .filter(byId::containsKey)
+        .forEach(collectionId -> tools.put(collectionId, byId.get(collectionId)));
+    collectionTools.put(api.getId(), new CachedTools(cacheKey, Collections.unmodifiableMap(tools)));
+    return tools;
+  }
+
+  private record CachedTools(String cacheKey, Map<String, McpTool> tools) {}
 
   @Override
   @SuppressWarnings("unchecked")
@@ -102,6 +139,11 @@ final class McpToolsCollections implements McpToolSource {
       Map<String, Object> arguments,
       Optional<ApiRequestContext> mcpRequest)
       throws IOException {
+    McpConfiguration configuration =
+        api.getData().getExtension(McpConfiguration.class).orElseThrow();
+    if (McpGenericCollectionTools.isGeneric(configuration)) {
+      return callGeneric(api, configuration, tool, arguments, mcpRequest);
+    }
     String collectionId = tool.getId().substring(PREFIX.length());
     McpInternalRequests.checkArguments(
         tool,
@@ -112,6 +154,50 @@ final class McpToolsCollections implements McpToolSource {
     String result = handleCollectionQuery(api, mcpRequest, tool, collectionId, arguments);
 
     return McpServerImpl.forToolResult(mcpObjectMapper.readValue(result, Map.class));
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> callGeneric(
+      OgcApi api,
+      McpConfiguration configuration,
+      McpTool tool,
+      Map<String, Object> arguments,
+      Optional<ApiRequestContext> mcpRequest)
+      throws IOException {
+    Map<String, McpTool> tools = collectionTools(api, configuration);
+    McpTool collectionTool =
+        McpGenericCollectionTools.collectionTool(
+            tools, arguments.get(McpGenericCollectionTools.COLLECTION));
+    String collectionId = collectionTool.getId().substring(PREFIX.length());
+
+    if (McpGenericCollectionTools.DESCRIBE.equals(tool.getId())) {
+      return McpGenericCollectionTools.describe(
+          api, configuration, collectionId, collectionTool, this::toJsonSchema);
+    }
+
+    Map<String, Object> collectionArguments =
+        McpGenericCollectionTools.withoutCollection(arguments);
+    McpInternalRequests.checkArguments(
+        collectionTool,
+        collectionArguments,
+        Optional.of(
+            "The queryables differ between the collections, "
+                + McpGenericCollectionTools.DESCRIBE
+                + " lists them."));
+    String result =
+        handleCollectionQuery(api, mcpRequest, collectionTool, collectionId, collectionArguments);
+
+    return McpServerImpl.forToolResult(mcpObjectMapper.readValue(result, Map.class));
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> toJsonSchema(Schema<?> schema) {
+    try {
+      return McpSchemaVersions.toJsonSchema2020(
+          mcpObjectMapper.readValue(Json.pretty(schema), Map.class));
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   // the default of the argument exclude-properties in the tool definition
