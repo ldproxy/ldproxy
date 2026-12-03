@@ -106,6 +106,35 @@ public interface McpConfiguration extends ExtensionConfiguration {
    */
   Optional<Boolean> getGeometryByDefault();
 
+  /**
+   * @langEn The tools for the features of the collections. With `PER_COLLECTION`, each collection
+   *     is a tool `collection_{collectionId}` whose arguments include the queryables of the
+   *     collection. With `GENERIC`, there are two tools for all collections: `collection_query`
+   *     with the collection as an argument, which accepts each queryable of the collection as an
+   *     argument of its own, and `collection_describe`, which returns the description of a
+   *     collection, its queryables and the properties that are left out by default. This keeps the
+   *     tool definitions small for APIs with several collections; an agent then asks for the
+   *     properties of a collection when it needs them. The option `filterOnlyQueryables` has no
+   *     effect with `GENERIC`. Only on the level of the API.
+   * @langDe Die Tools für die Features der Collections. Mit `PER_COLLECTION` ist jede Collection
+   *     ein Tool `collection_{collectionId}`, dessen Argumente die Queryables der Collection
+   *     umfassen. Mit `GENERIC` gibt es zwei Tools für alle Collections: `collection_query` mit der
+   *     Collection als Argument, das jedes Queryable der Collection als eigenes Argument
+   *     akzeptiert, und `collection_describe`, das die Beschreibung einer Collection, ihre
+   *     Queryables und die standardmäßig ausgelassenen Eigenschaften liefert. Das hält die
+   *     Tool-Definitionen bei APIs mit mehreren Collections klein; ein Agent fragt die
+   *     Eigenschaften einer Collection dann ab, wenn er sie benötigt. Die Option
+   *     `filterOnlyQueryables` hat mit `GENERIC` keine Wirkung. Nur auf der Ebene der API.
+   * @default PER_COLLECTION
+   * @since v4.10
+   */
+  Optional<CollectionTools> getCollectionTools();
+
+  enum CollectionTools {
+    PER_COLLECTION,
+    GENERIC
+  }
+
   @Override
   default ExtensionConfiguration mergeInto(ExtensionConfiguration source) {
     return new ImmutableMcpConfiguration.Builder()
