@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -97,8 +98,9 @@ final class McpToolsCollections implements McpToolSource {
   @Override
   public List<McpTool> getTools(OgcApi api, McpConfiguration configuration) {
     if (McpGenericCollectionTools.isGeneric(configuration)) {
+      Map<String, McpTool> tools = collectionTools(api, configuration);
       return McpGenericCollectionTools.tools(
-          api.getData(), configuration, collectionTools(api, configuration));
+          api.getData(), configuration, tools, collectionsWithGeometry(api, tools.keySet()));
     }
     return McpToolUtils.filterAndCreateCollections(
         configuration, api, extensionRegistry, providers, PARAMETERS);
@@ -127,6 +129,16 @@ final class McpToolsCollections implements McpToolSource {
         .forEach(collectionId -> tools.put(collectionId, byId.get(collectionId)));
     collectionTools.put(api.getId(), new CachedTools(cacheKey, Collections.unmodifiableMap(tools)));
     return tools;
+  }
+
+  private Set<String> collectionsWithGeometry(OgcApi api, Set<String> collectionIds) {
+    return collectionIds.stream()
+        .filter(
+            collectionId ->
+                !McpToolUtils.geometryProperties(
+                        providers, api.getData(), api.getData().getCollections().get(collectionId))
+                    .isEmpty())
+        .collect(Collectors.toSet());
   }
 
   private record CachedTools(String cacheKey, Map<String, McpTool> tools) {}

@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -66,19 +67,26 @@ final class McpGenericCollectionTools {
 
   /**
    * @param collectionTools the tools per collection, by collection id
+   * @param collectionsWithGeometry the ids of the collections whose features have a geometry
    */
   static List<McpTool> tools(
-      OgcApiDataV2 apiData, McpConfiguration configuration, Map<String, McpTool> collectionTools) {
+      OgcApiDataV2 apiData,
+      McpConfiguration configuration,
+      Map<String, McpTool> collectionTools,
+      Set<String> collectionsWithGeometry) {
     if (collectionTools.isEmpty()) {
       return List.of();
     }
     return List.of(
-        queryTool(apiData, configuration, collectionTools),
+        queryTool(apiData, configuration, collectionTools, collectionsWithGeometry),
         describeTool(apiData, configuration, collectionTools));
   }
 
   private static McpTool queryTool(
-      OgcApiDataV2 apiData, McpConfiguration configuration, Map<String, McpTool> collectionTools) {
+      OgcApiDataV2 apiData,
+      McpConfiguration configuration,
+      Map<String, McpTool> collectionTools,
+      Set<String> collectionsWithGeometry) {
     ObjectSchema inputSchema = new ObjectSchema();
     inputSchema.addProperty(COLLECTION, collectionArgument(collectionTools));
     inputSchema.addRequiredItem(COLLECTION);
@@ -122,7 +130,7 @@ final class McpGenericCollectionTools {
             + QUERYABLES_HINT
             + System.lineSeparator()
             + (wildcards ? McpToolUtils.WILDCARD_HINT + System.lineSeparator() : "")
-            + geometryHint(apiData, collectionTools)
+            + geometryHint(apiData, collectionTools, collectionsWithGeometry)
                 .map(hint -> hint + System.lineSeparator())
                 .orElse("")
             + McpToolUtils.apiDescription(apiData, configuration)
@@ -142,9 +150,13 @@ final class McpGenericCollectionTools {
    * The note that the result has no geometry by default, if the option geometryByDefault leaves it
    * out in a collection; the tools per collection state it in the argument exclude-properties. The
    * geometry is left out if the default of the argument differs from the one of the query parameter
-   * (see McpToolUtils.withGeometryExcluded).
+   * (see McpToolUtils.withGeometryExcluded). The collections are only named if the geometry is
+   * returned by default in another collection with a geometry.
    */
-  static Optional<String> geometryHint(OgcApiDataV2 apiData, Map<String, McpTool> collectionTools) {
+  static Optional<String> geometryHint(
+      OgcApiDataV2 apiData,
+      Map<String, McpTool> collectionTools,
+      Set<String> collectionsWithGeometry) {
     List<String> withoutGeometry =
         collectionTools.entrySet().stream()
             .filter(entry -> excludesGeometry(apiData, entry.getKey(), entry.getValue()))
@@ -155,7 +167,7 @@ final class McpGenericCollectionTools {
     }
     return Optional.of(
         "By default, the result has no geometry"
-            + (withoutGeometry.size() == collectionTools.size()
+            + (withoutGeometry.containsAll(collectionsWithGeometry)
                 ? ""
                 : " in the collections " + String.join(", ", withoutGeometry))
             + ", it is needed only for maps and spatial calculations; to get it, name it in"

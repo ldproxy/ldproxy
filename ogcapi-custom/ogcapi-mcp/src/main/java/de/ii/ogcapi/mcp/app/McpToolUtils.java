@@ -565,7 +565,7 @@ public class McpToolUtils {
               + " stay in WGS 84.");
 
   // the geometry properties of the features of a collection, named as in exclude-properties
-  private static List<String> geometryProperties(
+  static List<String> geometryProperties(
       FeaturesCoreProviders providers,
       OgcApiDataV2 apiData,
       FeatureTypeConfigurationOgcApi collectionData) {
