@@ -217,13 +217,15 @@ final class McpInternalRequests {
   }
 
   private static String parseParameterValue(Schema<?> schema, Object value) {
+    // a list is passed as in a request, also for a parameter that takes one value: the validation
+    // of the parameter then says how to select several values
+    if (value instanceof List<?> list) {
+      // a comma separates the items, a comma within an item is kept as an encoded comma
+      return list.stream()
+          .map(item -> item.toString().replace(',', ListParameterValues.ENCODED_COMMA))
+          .collect(Collectors.joining(","));
+    }
     if (schema != null && "array".equals(schema.getType())) {
-      if (value instanceof List<?> list) {
-        // a comma separates the items, a comma within an item is kept as an encoded comma
-        return list.stream()
-            .map(item -> item.toString().replace(',', ListParameterValues.ENCODED_COMMA))
-            .collect(Collectors.joining(","));
-      }
       if (value instanceof String str) {
         return str.replaceAll("^\\[|\\]$", "");
       }
