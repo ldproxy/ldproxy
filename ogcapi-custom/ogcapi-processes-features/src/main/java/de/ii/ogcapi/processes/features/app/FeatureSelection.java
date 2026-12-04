@@ -14,6 +14,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
 import de.ii.ogcapi.features.core.domain.ImmutableQueryInputFeatures;
+import de.ii.ogcapi.features.core.domain.UnknownProperties;
 import de.ii.ogcapi.features.search.domain.ImmutableQueryExpression;
 import de.ii.ogcapi.features.search.domain.ImmutableQueryInputQuery;
 import de.ii.ogcapi.features.search.domain.ImmutableSingleQuery;
@@ -597,8 +598,8 @@ class FeatureSelection {
                 errors.add(
                     0,
                     String.format(
-                        "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s.",
-                        String.join(", ", properties))));
+                        "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s",
+                        UnknownProperties.message(properties, filterProperties))));
     if (!errors.isEmpty()) {
       List<String> rejected =
           rejections.entrySet().stream()

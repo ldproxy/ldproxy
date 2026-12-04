@@ -20,6 +20,7 @@ import de.ii.ogcapi.features.core.domain.ImmutableFeatureTransformationContextGe
 import de.ii.ogcapi.features.core.domain.ProfileFeatureQuery;
 import de.ii.ogcapi.features.core.domain.ProfileResponseCrs;
 import de.ii.ogcapi.features.core.domain.SchemaInfo;
+import de.ii.ogcapi.features.core.domain.UnknownProperties;
 import de.ii.ogcapi.features.search.domain.FilterOperator;
 import de.ii.ogcapi.features.search.domain.ImmutableParameter;
 import de.ii.ogcapi.features.search.domain.ImmutableParameters;
@@ -1257,8 +1258,8 @@ public class SearchQueriesHandlerImpl extends AbstractVolatileComposed
     if (!invalidProperties.isEmpty()) {
       throw new BadRequestException(
           String.format(
-              "A filter for collection '%s' is invalid. Unknown or forbidden properties used: %s.",
-              collectionId, String.join(", ", invalidProperties)));
+              "A filter for collection '%s' is invalid. Unknown or forbidden properties used: %s",
+              collectionId, UnknownProperties.message(invalidProperties, queryables.keySet())));
     }
 
     Optional<FeatureProvider> provider =
