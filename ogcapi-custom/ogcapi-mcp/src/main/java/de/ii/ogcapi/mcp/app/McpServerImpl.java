@@ -584,8 +584,16 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
             + " counts, sums or a distribution over an area, use a tool that aggregates, if there is"
             + " one."
             + features
-                .filter(n -> n > 0)
-                .map(n -> paging(n, size, maxResultSize.get(), numberMatched))
+                .filter(n -> n > 0 && hasArgument(tool, "limit"))
+                .map(
+                    n ->
+                        paging(
+                            tool,
+                            n,
+                            size,
+                            maxResultSize.get(),
+                            numberMatched.or(
+                                () -> isPaged(result) ? Optional.empty() : Optional.of((long) n))))
                 .orElse("")
             + oneDocument(result, maximumPageSize)
                 .map(uri -> loading(uri, result, maximumPageSize, numberMatched))
@@ -596,21 +604,30 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   // fill the context of the model
   private static final int SMALL_PAGE_SHARE = 10;
 
-  // a model that needs only the first objects can page with a small limit; the number of calls it
-  // would take to read all objects shows that this is not the way to read all of them
-  private static String paging(int features, int size, int maxResultSize, Optional<Long> matched) {
+  // a model that needs only the first objects can ask for a small limit; if the tool pages, the
+  // number of calls it would take to read all objects shows that this is not the way to read all
+  // of them; without numberMatched, the number of objects is known only if the result is complete
+  private static String paging(
+      McpTool tool, int features, int size, int maxResultSize, Optional<Long> objects) {
     int limit = (int) Math.max(1, (long) features * maxResultSize / SMALL_PAGE_SHARE / size);
-    long objects = matched.orElse((long) features);
-    long calls = (objects + limit - 1) / limit;
-    return " If only the first objects are needed, for example sorted with sortby, use a small"
-        + " limit, such as "
+    long all = objects.orElse((long) features);
+    return " If only the first objects are needed"
+        + (hasArgument(tool, "sortby") ? ", for example sorted with sortby," : ",")
+        + " use a small limit, such as "
         + limit
-        + "; reading all "
-        + (matched.isPresent() ? "" : "of at least ")
-        + objects
-        + " objects that way would take "
-        + calls
-        + " calls, so do not page through all of them.";
+        + (hasArgument(tool, "offset")
+            ? "; reading all "
+                + (objects.isPresent() ? "" : "of at least ")
+                + all
+                + " objects that way would take "
+                + (all + limit - 1) / limit
+                + " calls, so do not page through all of them."
+            : ".");
+  }
+
+  private static boolean hasArgument(McpTool tool, String name) {
+    return Objects.nonNull(tool.getInputSchema().getProperties())
+        && tool.getInputSchema().getProperties().containsKey(name);
   }
 
   private static String loading(
