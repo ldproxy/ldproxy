@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
@@ -115,7 +116,7 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
             .map(width -> new GridCells(width, featureSelection.fromNative(api)));
 
     Aggregator aggregator = new Aggregator(aggregation, selection.isMultiCollection());
-    int maximum = maximumFeatures(configuration);
+    OptionalInt maximum = maximumFeatures(configuration);
     long read =
         featureSelection.read(
             selection,
@@ -125,9 +126,7 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
             maximum,
             record -> add(aggregator, aggregation, record, clipGeometry, clipArea, cells));
 
-    if (read > maximum) {
-      throw tooManyFeatures(maximum);
-    }
+    checkMaximum(read, maximum);
 
     return aggregator.result();
   }
