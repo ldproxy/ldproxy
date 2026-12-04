@@ -20,6 +20,8 @@ import de.ii.ogcapi.features.search.domain.ImmutableSingleQuery;
 import de.ii.ogcapi.features.search.domain.QueryExpression;
 import de.ii.ogcapi.features.search.domain.SearchConfiguration;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
+import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
+import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
 import de.ii.ogcapi.features.search.domain.StoredQueryResolution;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
@@ -112,6 +114,9 @@ class FeatureSelection {
   private static final Set<String> OUTPUT_PARAMETERS =
       Set.of("properties", "exclude-properties", "profile");
 
+  // the most stored queries that the message on a parameter of a stored query names
+  private static final int MAX_NAMED_QUERIES = 3;
+
   private static final ApiMediaType GEOJSON =
       new ImmutableApiMediaType.Builder()
           .type(new MediaType("application", "geo+json"))
@@ -128,6 +133,7 @@ class FeatureSelection {
   private final FeaturesCoreQueriesHandler featuresHandler;
   private final SearchQueriesHandler searchHandler;
   private final StoredQueryResolution storedQueryResolution;
+  private final StoredQueryRepository storedQueryRepository;
   private final CrsTransformerFactory crsTransformerFactory;
 
   FeatureSelection(
@@ -138,6 +144,7 @@ class FeatureSelection {
       FeaturesCoreQueriesHandler featuresHandler,
       SearchQueriesHandler searchHandler,
       StoredQueryResolution storedQueryResolution,
+      StoredQueryRepository storedQueryRepository,
       CrsTransformerFactory crsTransformerFactory) {
     this.appContext = appContext;
     this.extensionRegistry = extensionRegistry;
@@ -146,6 +153,7 @@ class FeatureSelection {
     this.featuresHandler = featuresHandler;
     this.searchHandler = searchHandler;
     this.storedQueryResolution = storedQueryResolution;
+    this.storedQueryRepository = storedQueryRepository;
     this.crsTransformerFactory = crsTransformerFactory;
   }
 
@@ -460,6 +468,10 @@ class FeatureSelection {
       List<OgcApiQueryParameter> definitions = queryParameters(api, path);
       List<String> errors = validate(apiData, Optional.of(collectionId), definitions, parameters);
       if (!errors.isEmpty()) {
+        storedQueryHint(
+                unknownParameters(publicParameters(definitions), parameters),
+                storedQueryParameters(apiData))
+            .ifPresent(errors::add);
         throw new IllegalArgumentException(String.join(" ", errors));
       }
       parameterSets.put(
@@ -798,22 +810,9 @@ class FeatureSelection {
       List<OgcApiQueryParameter> definitions,
       Map<String, String> values) {
     List<String> errors = new ArrayList<>();
-    List<OgcApiQueryParameter> publicParameters =
-        definitions.stream()
-            .filter(parameter -> !parameter.isInternal())
-            .filter(
-                parameter ->
-                    !REJECTED_PARAMETERS.contains(parameter.getName().toLowerCase(Locale.ROOT)))
-            .toList();
+    List<OgcApiQueryParameter> publicParameters = publicParameters(definitions);
 
-    List<String> unknown =
-        values.keySet().stream()
-            .filter(
-                name ->
-                    publicParameters.stream()
-                        .noneMatch(parameter -> parameter.getName().equalsIgnoreCase(name)))
-            .sorted()
-            .toList();
+    List<String> unknown = unknownParameters(publicParameters, values);
     if (!unknown.isEmpty()) {
       errors.add(
           String.format(
@@ -836,6 +835,90 @@ class FeatureSelection {
                             .ifPresent(errors::add)));
 
     return errors;
+  }
+
+  private static List<OgcApiQueryParameter> publicParameters(
+      List<OgcApiQueryParameter> definitions) {
+    return definitions.stream()
+        .filter(parameter -> !parameter.isInternal())
+        .filter(
+            parameter ->
+                !REJECTED_PARAMETERS.contains(parameter.getName().toLowerCase(Locale.ROOT)))
+        .toList();
+  }
+
+  private static List<String> unknownParameters(
+      List<OgcApiQueryParameter> publicParameters, Map<String, String> values) {
+    return values.keySet().stream()
+        .filter(
+            name ->
+                publicParameters.stream()
+                    .noneMatch(parameter -> parameter.getName().equalsIgnoreCase(name)))
+        .sorted()
+        .toList();
+  }
+
+  // the parameter names of the stored queries of the API, by query id; none without stored queries
+  private Map<String, Set<String>> storedQueryParameters(OgcApiDataV2 apiData) {
+    if (apiData
+        .getExtension(SearchConfiguration.class)
+        .filter(SearchConfiguration::isEnabled)
+        .isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Set<String>> parameters = new LinkedHashMap<>();
+    for (StoredQueryExpression query : storedQueryRepository.getAll(apiData)) {
+      parameters.put(query.getId(), query.getParameterNames());
+    }
+    return parameters;
+  }
+
+  /**
+   * The message on parameters of stored queries in a collection source: names the parameters and
+   * the stored queries that have most of them, and how to select the features of a stored query.
+   *
+   * @param unknown the parameters that the collection does not know
+   * @param storedQueryParameters the parameter names of the stored queries, by query id
+   * @return the message, if a stored query has one of the parameters
+   */
+  static Optional<String> storedQueryHint(
+      List<String> unknown, Map<String, Set<String>> storedQueryParameters) {
+    Map<String, List<String>> matches = new LinkedHashMap<>();
+    storedQueryParameters.forEach(
+        (queryId, names) -> {
+          List<String> matching =
+              unknown.stream()
+                  .filter(name -> names.stream().anyMatch(name::equalsIgnoreCase))
+                  .toList();
+          if (!matching.isEmpty()) {
+            matches.put(queryId, matching);
+          }
+        });
+    if (matches.isEmpty()) {
+      return Optional.empty();
+    }
+    List<String> parameters =
+        unknown.stream()
+            .filter(name -> matches.values().stream().anyMatch(list -> list.contains(name)))
+            .toList();
+    int most = matches.values().stream().mapToInt(List::size).max().orElse(0);
+    List<String> queries =
+        matches.entrySet().stream()
+            .filter(entry -> entry.getValue().size() == most)
+            .map(Map.Entry::getKey)
+            .sorted()
+            .limit(MAX_NAMED_QUERIES)
+            .toList();
+    String subject =
+        parameters.size() == 1
+            ? String.format("The parameter %s is a parameter", parameters.get(0))
+            : String.format("The parameters %s are parameters", String.join(", ", parameters));
+    return Optional.of(
+        String.format(
+            "%s of stored queries, not of collections. To select the features of a stored query,"
+                + " give its id in 'source.query' instead of 'source.collection' and its parameters"
+                + " in 'source.parameters', for example 'source.query': '%s'.",
+            subject, String.join("' or '", queries)));
   }
 
   private static List<String> collections(Object collection) {

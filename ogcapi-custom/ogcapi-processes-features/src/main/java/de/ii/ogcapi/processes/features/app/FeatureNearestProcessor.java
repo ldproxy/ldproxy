@@ -12,6 +12,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
+import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
 import de.ii.ogcapi.features.search.domain.StoredQueryResolution;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApi;
@@ -70,6 +71,7 @@ public class FeatureNearestProcessor extends FeatureProcessor {
       FeaturesCoreQueriesHandler featuresHandler,
       SearchQueriesHandler searchHandler,
       StoredQueryResolution storedQueryResolution,
+      StoredQueryRepository storedQueryRepository,
       CrsTransformerFactory crsTransformerFactory) {
     super(KIND, resourceStore, entityRegistry);
     this.featureSelection =
@@ -81,6 +83,7 @@ public class FeatureNearestProcessor extends FeatureProcessor {
             featuresHandler,
             searchHandler,
             storedQueryResolution,
+            storedQueryRepository,
             crsTransformerFactory);
   }
 
