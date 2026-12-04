@@ -112,13 +112,19 @@ class McpToolResultSpec extends Specification {
         !error.contains("complete result")
     }
 
-    static final McpTool PAND = new ImmutableMcpTool.Builder()
-            .id("collection_pand")
-            .name("Collection - Pand")
-            .description("Panden")
-            .inputSchema(new ObjectSchema())
-            .outputSchema(new ObjectSchema())
-            .build()
+    static McpTool tool(String id, List<String> arguments) {
+        ObjectSchema input = new ObjectSchema()
+        arguments.each { input.addProperty(it, new IntegerSchema()) }
+        return new ImmutableMcpTool.Builder()
+                .id(id)
+                .name(id)
+                .description(id)
+                .inputSchema(input)
+                .outputSchema(new ObjectSchema())
+                .build()
+    }
+
+    static final McpTool PAND = tool("collection_pand", ["limit", "offset", "sortby"])
 
     static Map<String, Object> page(int features, Long numberMatched, List<Map<String, Object>> links) {
         Map<String, Object> result = [type: "FeatureCollection"]
@@ -139,9 +145,21 @@ class McpToolResultSpec extends Specification {
         error.contains("If only the first objects are needed, for example sorted with sortby, use a small limit, such as 5; reading all " + objects + " objects that way would take " + calls + " calls, so do not page through all of them.")
 
         where:
-        numberMatched | objects         || calls
-        2768L         | "2768"          || 554
+        numberMatched | objects           || calls
+        2768L         | "2768"            || 554
         null          | "of at least 100" || 20
+    }
+
+    def 'the paging hint follows the arguments of the tool, and a complete result without numberMatched states its number exactly'() {
+        expect:
+        McpServerImpl.tooLarge(tool("query_x", arguments), page(100, null, [SELF]), 200_000, Optional.of(100_000), Optional.of(5000)).get().contains(hint) == contained
+
+        where:
+        arguments                     || hint                                                                                                                                     | contained
+        ["limit", "offset"]           || "If only the first objects are needed, use a small limit, such as 5; reading all 100 objects that way would take 20 calls, so do not page through all of them." | true
+        ["limit"]                     || "If only the first objects are needed, use a small limit, such as 5."                                                                         | true
+        []                            || "small limit"                                                                                                                                | false
+        ["limit", "offset", "sortby"] || "for example sorted with sortby, use a small limit, such as 5; reading all 100 objects"                                                      | true
     }
 
     def 'a result above the maximum size without features has no paging hint'() {
