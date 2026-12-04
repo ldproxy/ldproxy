@@ -262,6 +262,7 @@ final class McpToolsCollections implements McpToolSource {
     Map<String, String> stringParams =
         McpInternalRequests.queryParameterValues(
             withDefaults, queryParameters, param -> param.getSchema(apiData, collectionId));
+    McpInternalRequests.checkValues(apiData, collectionId, queryParameters, stringParams);
     // the default exclusions of the tool apply to the result of the tool only; the links in the
     // result are written from the arguments of the call, so they return what the HTTP API returns
     // by default, for example the geometry for a map

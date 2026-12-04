@@ -16,6 +16,7 @@ import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
 import de.ii.ogcapi.foundation.domain.ImmutableStaticRequestContext;
 import de.ii.ogcapi.foundation.domain.ListParameterValues;
 import de.ii.ogcapi.foundation.domain.OgcApi;
+import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
 import de.ii.ogcapi.mcp.domain.McpTool;
 import de.ii.xtraplatform.base.domain.AppContext;
@@ -166,6 +167,32 @@ final class McpInternalRequests {
                   unknown.stream().map(name -> "'" + name + "'").collect(Collectors.joining(", ")),
                   String.join(", ", names)));
     }
+  }
+
+  /**
+   * Rejects values that the API would reject in a request, with the same message. The schema of a
+   * tool argument does not always carry the constraints of the query parameter, for example the
+   * sort keys of a collection are missing in the generic tool, and a value the API rejects would
+   * otherwise reach the provider.
+   *
+   * @param values the arguments of the call as values of the query parameters
+   */
+  static void checkValues(
+      OgcApiDataV2 apiData,
+      String collectionId,
+      List<OgcApiQueryParameter> queryParameters,
+      Map<String, String> values) {
+    values.forEach(
+        (name, value) ->
+            queryParameters.stream()
+                .filter(param -> param.getName().equals(name))
+                .findFirst()
+                .flatMap(
+                    param -> param.validate(apiData, Optional.of(collectionId), List.of(value)))
+                .ifPresent(
+                    message -> {
+                      throw new IllegalArgumentException(message);
+                    }));
   }
 
   // the arguments of a tool call as the values of query parameters

@@ -196,4 +196,37 @@ class McpInternalRequestsSpec extends Specification {
         def e = thrown(IllegalArgumentException)
         e.message == "Unknown properties in exclude-properties: 'geometry', 'naam'. The properties are: identificatie, status, geometrie."
     }
+
+    def 'an argument value that the query parameter rejects is rejected with its message'() {
+        given:
+        OgcApiDataV2 apiData = Stub(OgcApiDataV2)
+        OgcApiQueryParameter sortby = Stub(OgcApiQueryParameter)
+        sortby.getName() >> "sortby"
+        sortby.validate(apiData, Optional.of("verblijfsobject"), ["bouwjaarPand"]) >> Optional.of(
+                "Parameter value '[bouwjaarPand]' is invalid for parameter 'sortby'")
+        OgcApiQueryParameter limit = Stub(OgcApiQueryParameter)
+        limit.getName() >> "limit"
+        limit.validate(*_) >> Optional.empty()
+
+        when:
+        McpInternalRequests.checkValues(apiData, "verblijfsobject", [limit, sortby], [limit: "5", sortby: "bouwjaarPand"])
+
+        then:
+        def e = thrown(IllegalArgumentException)
+        e.message == "Parameter value '[bouwjaarPand]' is invalid for parameter 'sortby'"
+    }
+
+    def 'argument values that the query parameters accept pass'() {
+        given:
+        OgcApiDataV2 apiData = Stub(OgcApiDataV2)
+        OgcApiQueryParameter sortby = Stub(OgcApiQueryParameter)
+        sortby.getName() >> "sortby"
+        sortby.validate(*_) >> Optional.empty()
+
+        when:
+        McpInternalRequests.checkValues(apiData, "verblijfsobject", [sortby], [sortby: "-oppervlakte", other: "x"])
+
+        then:
+        noExceptionThrown()
+    }
 }
