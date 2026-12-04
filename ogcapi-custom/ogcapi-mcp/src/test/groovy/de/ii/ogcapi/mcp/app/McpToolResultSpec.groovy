@@ -81,7 +81,7 @@ class McpToolResultSpec extends Specification {
                 links         : [SELF, HTML]])
 
         when:
-        Optional<String> error = McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000))
+        Optional<String> error = McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000), Optional.empty())
 
         then:
         error.isPresent()
@@ -105,11 +105,86 @@ class McpToolResultSpec extends Specification {
                 links         : [SELF, HTML, NEXT]])
 
         when:
-        String error = McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000)).get()
+        String error = McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000), Optional.empty()).get()
 
         then:
         error.contains("This page of the result is available at " + SELF.href + ", the other pages through the links \"next\" and \"prev\" of each page")
         !error.contains("complete result")
+    }
+
+    static final McpTool PAND = new ImmutableMcpTool.Builder()
+            .id("collection_pand")
+            .name("Collection - Pand")
+            .description("Panden")
+            .inputSchema(new ObjectSchema())
+            .outputSchema(new ObjectSchema())
+            .build()
+
+    static Map<String, Object> page(int features, Long numberMatched, List<Map<String, Object>> links) {
+        Map<String, Object> result = [type: "FeatureCollection"]
+        if (numberMatched != null) {
+            result.numberMatched = numberMatched
+        }
+        result.numberReturned = features
+        result.features = (0..<features).collect { [type: "Feature", id: "f" + it] }
+        result.links = links
+        return McpServerImpl.forToolResult(result)
+    }
+
+    def 'a result above the maximum size suggests a small page for the first objects and states how many calls all of them would take'() {
+        when:
+        String error = McpServerImpl.tooLarge(PAND, page(100, numberMatched, [SELF, NEXT]), 200_000, Optional.of(100_000), Optional.of(5000)).get()
+
+        then:
+        error.contains("If only the first objects are needed, for example sorted with sortby, use a small limit, such as 5; reading all " + objects + " objects that way would take " + calls + " calls, so do not page through all of them.")
+
+        where:
+        numberMatched | objects         || calls
+        2768L         | "2768"          || 554
+        null          | "of at least 100" || 20
+    }
+
+    def 'a result above the maximum size without features has no paging hint'() {
+        expect:
+        !McpServerImpl.tooLarge(PAND, [groups: [], total: [count: 0L]], 1001, Optional.of(1000), Optional.of(5000)).get().contains("sortby")
+    }
+
+    def 'a page of a larger result links all objects in one document, if one request can return them'() {
+        when:
+        Map<String, Object> result = page(10, numberMatched, [SELF, HTML, NEXT])
+        String error = McpServerImpl.tooLarge(PAND, result, 1001, Optional.of(1000), Optional.of(5000)).get()
+
+        then:
+        error.contains(sentence)
+        McpServerImpl.oneDocument(result, Optional.of(5000)) == Optional.of(BASE + "?gemeentecode=0307&f=json&limit=5000")
+
+        where:
+        numberMatched || sentence
+        2768L         || "All 2768 objects are available in one document at " + BASE + "?gemeentecode=0307&f=json&limit=5000; a client can load it from there directly, for example to show it on a map"
+        12000L        || "Only the first 5000 of the 12000 objects are available in one document, at " + BASE + "?gemeentecode=0307&f=json&limit=5000; to show all of them, for example on a map, select a smaller area or fewer objects."
+        null          || "The result, up to 5000 objects, is available in one document at " + BASE + "?gemeentecode=0307&f=json&limit=5000; a client can load it"
+    }
+
+    def 'the link to all objects in one document keeps the other parameters and their encoding'() {
+        given:
+        String href = BASE + "?filter=status%20%3D%20%27Pand%20gesloopt%27%20AND%20oorspronkelijkBouwjaar%20%3C%201800&limit=100&offset=200&f=json"
+        Map<String, Object> result = page(10, 2768L, [
+                [rel: "self", type: "application/geo+json", href: href],
+                [rel: "prev", type: "application/geo+json", href: href.replace("offset=200", "offset=100")]])
+
+        expect:
+        McpServerImpl.oneDocument(result, Optional.of(5000)) == Optional.of(BASE + "?filter=status%20%3D%20%27Pand%20gesloopt%27%20AND%20oorspronkelijkBouwjaar%20%3C%201800&f=json&limit=5000")
+        McpServerImpl.oneDocument(result, Optional.empty()) == Optional.of(href)
+        McpServerImpl.resourceLink(PAND, result, McpServerImpl.oneDocument(result, Optional.of(5000)).get()).get().uri().endsWith("&f=json&limit=5000")
+    }
+
+    def 'a result that is not paged is linked as it is'() {
+        given:
+        Map<String, Object> result = page(2, 2L, [SELF, HTML])
+
+        expect:
+        McpServerImpl.oneDocument(result, Optional.of(5000)) == Optional.of(SELF.href)
+        McpServerImpl.tooLarge(PAND, result, 1001, Optional.of(1000), Optional.of(5000)).get().contains("The complete result is available at " + SELF.href)
     }
 
     def 'a result within the maximum size, or without a maximum, is returned'() {
@@ -124,9 +199,9 @@ class McpToolResultSpec extends Specification {
         Map<String, Object> result = [groups: [], total: [count: 0L]]
 
         expect:
-        McpServerImpl.tooLarge(tool, result, 1000, Optional.of(1000)).isEmpty()
-        McpServerImpl.tooLarge(tool, result, 5_000_000, Optional.empty()).isEmpty()
-        McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000)).get() ==~ /Error executing tool 'process_aggregate-features': the result has 1001 characters, more than .*if there is one\./
+        McpServerImpl.tooLarge(tool, result, 1000, Optional.of(1000), Optional.empty()).isEmpty()
+        McpServerImpl.tooLarge(tool, result, 5_000_000, Optional.empty(), Optional.empty()).isEmpty()
+        McpServerImpl.tooLarge(tool, result, 1001, Optional.of(1000), Optional.empty()).get() ==~ /Error executing tool 'process_aggregate-features': the result has 1001 characters, more than .*if there is one\./
     }
 
     def 'the result in the HTTP API is a resource link'() {

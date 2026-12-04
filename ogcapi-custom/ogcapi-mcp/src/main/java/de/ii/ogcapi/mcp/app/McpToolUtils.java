@@ -515,8 +515,9 @@ public class McpToolUtils {
   }
 
   static final String PAGING_HINT =
-      "If the result contains 'nextOffset', more results are available: call the tool again with"
-          + " the same arguments and this value as offset.";
+      "If the result contains 'nextOffset', more results are available: if the next objects are"
+          + " needed, call the tool again with the same arguments and this value as offset; do not"
+          + " page through many results to read all of them.";
 
   // an argument named after a property has the description of the property, that it filters by
   // the property is stated once in the tool description
