@@ -132,7 +132,7 @@ import jakarta.inject.Singleton;
  *     </code>
  *     <p>The features are read with the same query as the corresponding request of the API, limited
  *     to the properties that the process needs; the option `maximumFeaturesScanned` limits the
- *     number of features that one execution reads.
+ *     number of features that one execution reads, without it there is no limit.
  * @scopeDe Der Baustein stellt zwei Prozessschritte für den Baustein [Processes](processes.md)
  *     bereit. Eine Prozessbeschreibung in `values/processes/{apiId}` verwendet einen davon als
  *     einzigen Schritt in `job.partials`:
@@ -251,7 +251,8 @@ import jakarta.inject.Singleton;
  *     </code>
  *     <p>Die Features werden mit derselben Abfrage gelesen wie bei der entsprechenden Anfrage der
  *     API, beschränkt auf die Eigenschaften, die der Prozess benötigt; die Option
- *     `maximumFeaturesScanned` begrenzt die Anzahl der Features, die eine Ausführung liest.
+ *     `maximumFeaturesScanned` begrenzt die Anzahl der Features, die eine Ausführung liest, ohne
+ *     sie gibt es keine Begrenzung.
  * @ref:cfg {@link de.ii.ogcapi.processes.features.domain.ProcessesFeaturesConfiguration}
  * @ref:cfgProperties {@link
  *     de.ii.ogcapi.processes.features.domain.ImmutableProcessesFeaturesConfiguration}
@@ -260,16 +261,11 @@ import jakarta.inject.Singleton;
 @AutoBind
 public class ProcessesFeaturesBuildingBlock implements ApiBuildingBlock {
 
-  public static final int MAXIMUM_FEATURES_SCANNED = 100_000;
-
   @Inject
   public ProcessesFeaturesBuildingBlock() {}
 
   @Override
   public ExtensionConfiguration getDefaultConfiguration() {
-    return new ImmutableProcessesFeaturesConfiguration.Builder()
-        .enabled(false)
-        .maximumFeaturesScanned(MAXIMUM_FEATURES_SCANNED)
-        .build();
+    return new ImmutableProcessesFeaturesConfiguration.Builder().enabled(false).build();
   }
 }

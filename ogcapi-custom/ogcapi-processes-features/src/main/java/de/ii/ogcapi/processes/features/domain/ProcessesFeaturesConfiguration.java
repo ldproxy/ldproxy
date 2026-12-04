@@ -32,10 +32,11 @@ public interface ProcessesFeaturesConfiguration extends ExtensionConfiguration {
   /**
    * @langEn The maximum number of features that one execution of a process reads. An execution that
    *     selects more features fails with a client error, the request needs a narrower selection.
+   *     Without a value, the number is not limited.
    * @langDe Die maximale Anzahl an Features, die eine Ausführung eines Prozesses liest. Eine
    *     Ausführung, die mehr Features auswählt, schlägt mit einem Client-Fehler fehl, die Anfrage
-   *     benötigt eine engere Auswahl.
-   * @default 100000
+   *     benötigt eine engere Auswahl. Ohne einen Wert ist die Anzahl nicht begrenzt.
+   * @default null
    * @since v5.0
    */
   @Nullable

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.PriorityQueue;
 import java.util.Queue;
 import org.locationtech.jts.geom.Point;
@@ -107,7 +108,7 @@ public class FeatureNearestProcessor extends FeatureProcessor {
     // the nearest features, the farthest of them at the head
     Queue<Nearest> nearest =
         new PriorityQueue<>(Comparator.comparingDouble(Nearest::distance).reversed());
-    int maximum = maximumFeatures(configuration);
+    OptionalInt maximum = maximumFeatures(configuration);
     long read =
         featureSelection.read(
             selection,
@@ -128,9 +129,7 @@ public class FeatureNearestProcessor extends FeatureProcessor {
               }
             });
 
-    if (read > maximum) {
-      throw tooManyFeatures(maximum);
-    }
+    checkMaximum(read, maximum);
 
     return Map.of(
         OUTPUT_FEATURES, features(selection, sorted(nearest), requestContext.getProfiles()));

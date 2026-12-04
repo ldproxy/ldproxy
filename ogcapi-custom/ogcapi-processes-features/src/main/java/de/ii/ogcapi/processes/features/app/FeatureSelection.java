@@ -69,6 +69,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
@@ -265,7 +266,7 @@ class FeatureSelection {
    * @param area the area that the features must intersect, in the native coordinate reference
    *     system; used as a pre-filter of the features of collections, the process checks the
    *     intersection itself
-   * @param maximum the maximum number of features
+   * @param maximum the maximum number of features, none if empty
    * @return the number of features read, at most {@code maximum + 1}
    * @throws IllegalArgumentException if a query of the selection fails with a client error
    */
@@ -274,39 +275,44 @@ class FeatureSelection {
       List<String> properties,
       boolean geometry,
       Optional<Geometry> area,
-      int maximum,
+      OptionalInt maximum,
       Consumer<FeatureRecord> consumer)
       throws IOException {
+    long max = maximum.isPresent() ? maximum.getAsInt() : Long.MAX_VALUE;
+    // one more than the maximum, to detect a selection with too many features
+    int limit = maximum.isPresent() ? maximum.getAsInt() + 1 : Integer.MAX_VALUE;
     long[] count = {0};
     Consumer<FeatureRecord> limited =
         record -> {
           count[0]++;
-          if (count[0] <= maximum) {
+          if (count[0] <= max) {
             consumer.accept(record);
           }
         };
 
     if (selection.storedQuery().isPresent()) {
-      readStoredQuery(selection, properties, geometry, maximum, limited);
+      readStoredQuery(selection, properties, geometry, limit, limited);
     } else {
       // a selection with too many features fails before the features are read
-      long matched = 0;
+      if (maximum.isPresent()) {
+        long matched = 0;
+        for (String collectionId : selection.collections()) {
+          long collectionCount = countItems(selection, collectionId, area);
+          if (collectionCount < 0) {
+            matched = -1;
+            break;
+          }
+          matched += collectionCount;
+        }
+        if (matched > max) {
+          return matched;
+        }
+      }
       for (String collectionId : selection.collections()) {
-        long collectionCount = countItems(selection, collectionId, area);
-        if (collectionCount < 0) {
-          matched = -1;
+        if (count[0] > max) {
           break;
         }
-        matched += collectionCount;
-      }
-      if (matched > maximum) {
-        return matched;
-      }
-      for (String collectionId : selection.collections()) {
-        if (count[0] > maximum) {
-          break;
-        }
-        readItems(selection, collectionId, properties, geometry, area, maximum, limited);
+        readItems(selection, collectionId, properties, geometry, area, limit, limited);
       }
     }
 
@@ -545,7 +551,7 @@ class FeatureSelection {
       List<String> properties,
       boolean geometry,
       Optional<Geometry> area,
-      int maximum,
+      int limit,
       Consumer<FeatureRecord> consumer)
       throws IOException {
     FeatureQuery query =
@@ -556,7 +562,7 @@ class FeatureSelection {
                     collectionId,
                     properties,
                     geometry ? geometryPath(selection.api(), collectionId) : Optional.empty()))
-            .limit(maximum + 1)
+            .limit(limit)
             .build();
     try (Response response = handleItems(selection, collectionId, query)) {
       readResponse(response, consumer, count -> {});
@@ -659,7 +665,7 @@ class FeatureSelection {
       Selection selection,
       List<String> properties,
       boolean geometry,
-      int maximum,
+      int limit,
       Consumer<FeatureRecord> consumer)
       throws IOException {
     OgcApi api = selection.api();
@@ -686,7 +692,7 @@ class FeatureSelection {
             .properties(List.copyOf(fields))
             .excludeProperties(List.of())
             .crs(nativeCrs(api).toUriString())
-            .limit(maximum + 1)
+            .limit(limit)
             .offset(0)
             .queries(
                 resolvedQuery.getQueries().stream()
@@ -710,7 +716,7 @@ class FeatureSelection {
             .defaultCrs(coreConfiguration.getDefaultEpsgCrs())
             .minimumPageSize(Optional.ofNullable(coreConfiguration.getMinimumPageSize()))
             .defaultPageSize(Optional.ofNullable(coreConfiguration.getDefaultPageSize()))
-            .maximumPageSize(Optional.of(maximum + 1))
+            .maximumPageSize(Optional.of(limit))
             .allLinksAreLocal(
                 apiData
                     .getExtension(SearchConfiguration.class)

@@ -28,6 +28,7 @@ import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * A step of a process, e.g. {@code feature-aggregate:execute}: it reads the inputs of the process
@@ -117,17 +118,23 @@ abstract class FeatureProcessor extends JobProcessorSimple<OapJob> {
     return jobs.success();
   }
 
-  protected static int maximumFeatures(ProcessesFeaturesConfiguration configuration) {
-    return Objects.requireNonNullElse(
-        configuration.getMaximumFeaturesScanned(),
-        ProcessesFeaturesBuildingBlock.MAXIMUM_FEATURES_SCANNED);
+  // the maximum number of features that an execution reads, none without a value
+  protected static OptionalInt maximumFeatures(ProcessesFeaturesConfiguration configuration) {
+    return Objects.isNull(configuration.getMaximumFeaturesScanned())
+        ? OptionalInt.empty()
+        : OptionalInt.of(configuration.getMaximumFeaturesScanned());
   }
 
-  protected static IllegalArgumentException tooManyFeatures(int maximum) {
-    return new IllegalArgumentException(
-        String.format(
-            "The selection has more than %d features, narrow it, e.g. with a smaller area or further parameters.",
-            maximum));
+  /**
+   * @throws IllegalArgumentException if more features were read than the maximum
+   */
+  protected static void checkMaximum(long read, OptionalInt maximum) {
+    if (maximum.isPresent() && read > maximum.getAsInt()) {
+      throw new IllegalArgumentException(
+          String.format(
+              "The selection has more than %d features, narrow it, e.g. with a smaller area or further parameters.",
+              maximum.getAsInt()));
+    }
   }
 
   protected static Object required(Map<String, Object> inputs, String input) {
