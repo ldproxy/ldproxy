@@ -470,9 +470,7 @@ class FeatureSelection {
   private Selection items(OgcApi api, List<String> collections, Map<String, String> allParameters) {
     Map<String, String> parameters = withoutOutput(allParameters);
     Map<String, QueryParameterSet> parameterSets =
-        collections.size() == 1
-            ? selectInCollection(api, collections.get(0), parameters)
-            : selectInCollections(api, collections, parameters);
+        selectInCollections(api, collections, parameters);
     Map<String, String> outputParameters = new LinkedHashMap<>();
     allParameters.forEach(
         (name, value) -> {
@@ -489,30 +487,13 @@ class FeatureSelection {
         List.copyOf(collections));
   }
 
-  private Map<String, QueryParameterSet> selectInCollection(
-      OgcApi api, String collectionId, Map<String, String> parameters) {
-    OgcApiDataV2 apiData = api.getData();
-    FeatureTypeConfigurationOgcApi collectionData = collectionData(api, collectionId);
-    List<OgcApiQueryParameter> definitions = queryParameters(api, itemsPath(collectionId));
-    List<String> errors = validate(apiData, Optional.of(collectionId), definitions, parameters);
-    if (!errors.isEmpty()) {
-      storedQueryHint(
-              unknownParameters(publicParameters(definitions), parameters),
-              storedQueryParameters(apiData))
-          .ifPresent(errors::add);
-      throw new IllegalArgumentException(String.join(" ", errors));
-    }
-    return Map.of(
-        collectionId,
-        QueryParameterSet.of(definitions, parameters).evaluate(api, Optional.of(collectionData)));
-  }
-
   /**
-   * The selection in several collections is the union of the selections in each collection. A
-   * condition on a property that a collection does not have selects no feature there (the property
-   * has no value), a property with a constant value in a collection has that value. A collection in
-   * which the conditions select no feature is not read. A parameter is an error only if no
-   * collection accepts it.
+   * The selection in the collections of a source; with several collections it is the union of the
+   * selections in each collection. A condition on a property that a collection does not have
+   * selects no feature there (the property has no value), a property with a constant value in a
+   * collection, such as the object type, has that value. A collection in which the conditions
+   * select no feature is not read. A parameter is an error only if no collection accepts it, so a
+   * source with one collection is checked as strictly as a request of its features.
    */
   private Map<String, QueryParameterSet> selectInCollections(
       OgcApi api, List<String> collections, Map<String, String> parameters) {
@@ -632,7 +613,8 @@ class FeatureSelection {
   }
 
   /**
-   * The errors of a selection in several collections: the parameters that every collection rejects.
+   * The errors of a selection in the collections of a source: the parameters that every collection
+   * rejects.
    *
    * @param collections the number of collections
    * @param rejections per parameter, the number of collections that reject it
@@ -655,17 +637,21 @@ class FeatureSelection {
     if (!unknown.isEmpty()) {
       errors.add(
           String.format(
-              "The following parameters are rejected by all collections: %s. Valid parameters are: %s.",
-              String.join(", ", unknown), String.join(", ", validParameters)));
+              "The following parameters are rejected%s: %s. Valid parameters are: %s.",
+              collections == 1 ? "" : " by all collections",
+              String.join(", ", unknown),
+              String.join(", ", validParameters)));
     }
     everywhere.stream()
         .filter(invalid::containsKey)
         .forEach(
             name ->
                 errors.add(
-                    String.format(
-                        "No collection accepts the parameter '%s' with this value. %s",
-                        name, String.join(" ", invalid.get(name)))));
+                    collections == 1
+                        ? String.join(" ", invalid.get(name))
+                        : String.format(
+                            "No collection accepts the parameter '%s' with this value. %s",
+                            name, String.join(" ", invalid.get(name)))));
     return errors;
   }
 
