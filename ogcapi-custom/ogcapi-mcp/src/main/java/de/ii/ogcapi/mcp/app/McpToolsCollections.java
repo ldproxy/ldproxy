@@ -224,8 +224,8 @@ final class McpToolsCollections implements McpToolSource {
    * The arguments of a call with the default of exclude-properties in the tool definition, if the
    * call selects no properties itself and the default differs from the one of the query parameter,
    * which the query applies anyway; it differs if the geometry is only returned on request (see
-   * McpToolUtils.withGeometryExcluded). The default is passed as an argument, so that the links in
-   * the result, for example to the next page, keep it.
+   * McpToolUtils.withGeometryExcluded). The default applies to the query only: the links in the
+   * result are written from the arguments of the call, see handleCollectionQuery.
    */
   static Map<String, Object> withDefaultExclusions(
       Map<String, Object> arguments, Object argumentDefault, Object parameterDefault) {
@@ -249,19 +249,27 @@ final class McpToolsCollections implements McpToolSource {
     OgcApiDataV2 apiData = api.getData();
     List<OgcApiQueryParameter> queryParameters = tool.getQueryParameters();
 
+    Map<String, Object> withDefaults =
+        withDefaultExclusions(
+            parameters,
+            argumentDefault(tool),
+            queryParameters.stream()
+                .filter(param -> McpToolUtils.EXCLUDE_PROPERTIES.equals(param.getName()))
+                .findFirst()
+                .map(param -> param.getSchema(apiData, collectionId))
+                .map(Schema::getDefault)
+                .orElse(null));
     Map<String, String> stringParams =
         McpInternalRequests.queryParameterValues(
-            withDefaultExclusions(
-                parameters,
-                argumentDefault(tool),
-                queryParameters.stream()
-                    .filter(param -> McpToolUtils.EXCLUDE_PROPERTIES.equals(param.getName()))
-                    .findFirst()
-                    .map(param -> param.getSchema(apiData, collectionId))
-                    .map(Schema::getDefault)
-                    .orElse(null)),
-            queryParameters,
-            param -> param.getSchema(apiData, collectionId));
+            withDefaults, queryParameters, param -> param.getSchema(apiData, collectionId));
+    // the default exclusions of the tool apply to the result of the tool only; the links in the
+    // result are written from the arguments of the call, so they return what the HTTP API returns
+    // by default, for example the geometry for a map
+    Map<String, String> linkParams =
+        withDefaults == parameters
+            ? stringParams
+            : McpInternalRequests.queryParameterValues(
+                parameters, queryParameters, param -> param.getSchema(apiData, collectionId));
 
     QueryParameterSet parameterSet = QueryParameterSet.of(queryParameters, stringParams);
 
@@ -288,7 +296,7 @@ final class McpToolsCollections implements McpToolSource {
     // from the parameters of the request that is returned, a policy may have added some
     ApiRequestContext requestContext =
         McpInternalRequests.internalRequest(
-                appContext, api, mcpRequest, stringParams, "collections", collectionId, "items")
+                appContext, api, mcpRequest, linkParams, "collections", collectionId, "items")
             .method("GET")
             .mediaType(McpInternalRequests.GEOJSON)
             .alternateMediaTypes(

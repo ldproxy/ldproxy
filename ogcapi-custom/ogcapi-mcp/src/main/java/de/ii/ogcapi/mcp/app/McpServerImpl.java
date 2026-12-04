@@ -760,7 +760,9 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                     .mimeType(link.get("type") instanceof String type ? type : null)
                     .description(
                         "The result of this call from the HTTP API, for example to save it as"
-                            + " a file.")
+                            + " a file or to show it on a map; it includes the properties that the"
+                            + " API returns by default, for example the geometry, unless the call"
+                            + " selected the properties.")
                     .build());
   }
 
