@@ -21,6 +21,7 @@ import de.ii.ogcapi.processes.features.app.FeatureSelection.Selection;
 import de.ii.ogcapi.processes.features.domain.ProcessesFeaturesConfiguration;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.blobs.domain.ResourceStore;
+import de.ii.xtraplatform.cql.domain.Cql;
 import de.ii.xtraplatform.crs.domain.CrsTransformer;
 import de.ii.xtraplatform.crs.domain.CrsTransformerFactory;
 import de.ii.xtraplatform.entities.domain.EntityRegistry;
@@ -73,7 +74,8 @@ public class FeatureNearestProcessor extends FeatureProcessor {
       SearchQueriesHandler searchHandler,
       StoredQueryResolution storedQueryResolution,
       StoredQueryRepository storedQueryRepository,
-      CrsTransformerFactory crsTransformerFactory) {
+      CrsTransformerFactory crsTransformerFactory,
+      Cql cql) {
     super(KIND, resourceStore, entityRegistry);
     this.featureSelection =
         new FeatureSelection(
@@ -85,7 +87,8 @@ public class FeatureNearestProcessor extends FeatureProcessor {
             searchHandler,
             storedQueryResolution,
             storedQueryRepository,
-            crsTransformerFactory);
+            crsTransformerFactory,
+            cql);
   }
 
   /** A feature within the distance. */

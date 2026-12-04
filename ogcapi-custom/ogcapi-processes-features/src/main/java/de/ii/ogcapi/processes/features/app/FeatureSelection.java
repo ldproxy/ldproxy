@@ -37,6 +37,9 @@ import de.ii.ogcapi.foundation.domain.Profile;
 import de.ii.ogcapi.foundation.domain.QueryParameterSet;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.cql.domain.Bbox;
+import de.ii.xtraplatform.cql.domain.Cql;
+import de.ii.xtraplatform.cql.domain.Cql2Expression;
+import de.ii.xtraplatform.cql.domain.CqlParseException;
 import de.ii.xtraplatform.cql.domain.In;
 import de.ii.xtraplatform.cql.domain.Property;
 import de.ii.xtraplatform.cql.domain.SIntersects;
@@ -62,6 +65,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -111,6 +115,9 @@ class FeatureSelection {
   // request, not of a token in a source
   private static final Set<String> REJECTED_PARAMETERS = Set.of("access_token");
 
+  private static final String FILTER = "filter";
+  private static final String FILTER_LANG = "filter-lang";
+
   // the parameters of a collection source that shape the features that a process returns
   private static final Set<String> OUTPUT_PARAMETERS =
       Set.of("properties", "exclude-properties", "profile");
@@ -136,6 +143,7 @@ class FeatureSelection {
   private final StoredQueryResolution storedQueryResolution;
   private final StoredQueryRepository storedQueryRepository;
   private final CrsTransformerFactory crsTransformerFactory;
+  private final Cql cql;
 
   FeatureSelection(
       AppContext appContext,
@@ -146,7 +154,8 @@ class FeatureSelection {
       SearchQueriesHandler searchHandler,
       StoredQueryResolution storedQueryResolution,
       StoredQueryRepository storedQueryRepository,
-      CrsTransformerFactory crsTransformerFactory) {
+      CrsTransformerFactory crsTransformerFactory,
+      Cql cql) {
     this.appContext = appContext;
     this.extensionRegistry = extensionRegistry;
     this.providers = providers;
@@ -156,23 +165,28 @@ class FeatureSelection {
     this.storedQueryResolution = storedQueryResolution;
     this.storedQueryRepository = storedQueryRepository;
     this.crsTransformerFactory = crsTransformerFactory;
+    this.cql = cql;
   }
 
   /**
    * A checked selection, ready to run.
    *
+   * @param collections the collections that the features are read from; with a source of several
+   *     collections, only those in which the conditions can select features
    * @param outputParameters the parameters of a collection source that shape the features that a
    *     process returns, see {@link #features}
+   * @param sourceCollections the collections of the source
    */
   record Selection(
       OgcApi api,
       List<String> collections,
       Map<String, QueryParameterSet> itemsParameters,
       Optional<StoredQueryResolution.Resolved> storedQuery,
-      Map<String, String> outputParameters) {
+      Map<String, String> outputParameters,
+      List<String> sourceCollections) {
 
     boolean isMultiCollection() {
-      return collections.size() > 1;
+      return sourceCollections.size() > 1;
     }
   }
 
@@ -208,7 +222,7 @@ class FeatureSelection {
    */
   Set<String> properties(Selection selection) {
     Set<String> properties = new LinkedHashSet<>();
-    for (String collectionId : selection.collections()) {
+    for (String collectionId : selection.sourceCollections()) {
       queryables(selection.api(), collectionId)
           .ifPresent(
               schema ->
@@ -454,36 +468,11 @@ class FeatureSelection {
   }
 
   private Selection items(OgcApi api, List<String> collections, Map<String, String> allParameters) {
-    OgcApiDataV2 apiData = api.getData();
     Map<String, String> parameters = withoutOutput(allParameters);
-    Map<String, QueryParameterSet> parameterSets = new LinkedHashMap<>();
-    for (String collectionId : collections) {
-      FeatureTypeConfigurationOgcApi collectionData =
-          apiData
-              .getCollectionData(collectionId)
-              .filter(
-                  collection ->
-                      collection.getExtension(FeaturesCoreConfiguration.class).isPresent())
-              .orElseThrow(
-                  () ->
-                      new IllegalArgumentException(
-                          String.format(
-                              "The collection '%s' does not exist in API '%s'.",
-                              collectionId, api.getId())));
-      String path = String.format("/collections/%s/items", collectionId);
-      List<OgcApiQueryParameter> definitions = queryParameters(api, path);
-      List<String> errors = validate(apiData, Optional.of(collectionId), definitions, parameters);
-      if (!errors.isEmpty()) {
-        storedQueryHint(
-                unknownParameters(publicParameters(definitions), parameters),
-                storedQueryParameters(apiData))
-            .ifPresent(errors::add);
-        throw new IllegalArgumentException(String.join(" ", errors));
-      }
-      parameterSets.put(
-          collectionId,
-          QueryParameterSet.of(definitions, parameters).evaluate(api, Optional.of(collectionData)));
-    }
+    Map<String, QueryParameterSet> parameterSets =
+        collections.size() == 1
+            ? selectInCollection(api, collections.get(0), parameters)
+            : selectInCollections(api, collections, parameters);
     Map<String, String> outputParameters = new LinkedHashMap<>();
     allParameters.forEach(
         (name, value) -> {
@@ -492,7 +481,263 @@ class FeatureSelection {
           }
         });
     return new Selection(
-        api, List.copyOf(collections), parameterSets, Optional.empty(), outputParameters);
+        api,
+        List.copyOf(parameterSets.keySet()),
+        parameterSets,
+        Optional.empty(),
+        outputParameters,
+        List.copyOf(collections));
+  }
+
+  private Map<String, QueryParameterSet> selectInCollection(
+      OgcApi api, String collectionId, Map<String, String> parameters) {
+    OgcApiDataV2 apiData = api.getData();
+    FeatureTypeConfigurationOgcApi collectionData = collectionData(api, collectionId);
+    List<OgcApiQueryParameter> definitions = queryParameters(api, itemsPath(collectionId));
+    List<String> errors = validate(apiData, Optional.of(collectionId), definitions, parameters);
+    if (!errors.isEmpty()) {
+      storedQueryHint(
+              unknownParameters(publicParameters(definitions), parameters),
+              storedQueryParameters(apiData))
+          .ifPresent(errors::add);
+      throw new IllegalArgumentException(String.join(" ", errors));
+    }
+    return Map.of(
+        collectionId,
+        QueryParameterSet.of(definitions, parameters).evaluate(api, Optional.of(collectionData)));
+  }
+
+  /**
+   * The selection in several collections is the union of the selections in each collection. A
+   * condition on a property that a collection does not have selects no feature there (the property
+   * has no value), a property with a constant value in a collection has that value. A collection in
+   * which the conditions select no feature is not read. A parameter is an error only if no
+   * collection accepts it.
+   */
+  private Map<String, QueryParameterSet> selectInCollections(
+      OgcApi api, List<String> collections, Map<String, String> parameters) {
+    OgcApiDataV2 apiData = api.getData();
+    Optional<Cql2Expression> filter = filter(parameters);
+    Map<String, QueryParameterSet> parameterSets = new LinkedHashMap<>();
+    // per parameter: the number of collections that reject it, and the messages of those that
+    // know the parameter but not its value
+    Map<String, Integer> rejections = new LinkedHashMap<>();
+    Map<String, Set<String>> invalid = new LinkedHashMap<>();
+    Set<String> validParameters = new LinkedHashSet<>();
+    Set<String> filterProperties = new HashSet<>();
+
+    for (String collectionId : collections) {
+      FeatureTypeConfigurationOgcApi collectionData = collectionData(api, collectionId);
+      List<OgcApiQueryParameter> definitions = queryParameters(api, itemsPath(collectionId));
+      List<OgcApiQueryParameter> publicParameters = publicParameters(definitions);
+      publicParameters.stream()
+          .map(OgcApiQueryParameter::getName)
+          .filter(name -> !IGNORED_PARAMETERS.contains(name.toLowerCase(Locale.ROOT)))
+          .forEach(validParameters::add);
+      Map<String, String> constants = constants(apiData, collectionData);
+      Set<String> queryables = queryableNames(api, collectionId);
+      filterProperties.addAll(queryables);
+      filterProperties.addAll(constants.keySet());
+
+      Map<String, String> collectionParameters = new LinkedHashMap<>(parameters);
+      boolean selects = true;
+
+      // a parameter with the name of a property with a constant value
+      for (Map.Entry<String, String> parameter : parameters.entrySet()) {
+        String name = parameter.getKey();
+        if (constants.containsKey(name)
+            && publicParameters.stream().noneMatch(p -> p.getName().equalsIgnoreCase(name))) {
+          collectionParameters.remove(name);
+          if (!Objects.equals(constants.get(name), parameter.getValue())) {
+            selects = false;
+            rejections.merge(name, 1, Integer::sum);
+            invalid
+                .computeIfAbsent(name, key -> new LinkedHashSet<>())
+                .add(
+                    String.format(
+                        "In collection '%s', %s is '%s'.",
+                        collectionId, name, constants.get(name)));
+          }
+        }
+      }
+
+      if (filter.isPresent()) {
+        Cql2Expression collectionFilter =
+            CollectionFilter.of(cql, filter.get(), queryables, constants);
+        if (CollectionFilter.isFalse(collectionFilter)) {
+          selects = false;
+        } else if (CollectionFilter.isTrue(collectionFilter)) {
+          removeParameter(collectionParameters, FILTER);
+          removeParameter(collectionParameters, FILTER_LANG);
+        } else if (!collectionFilter.equals(filter.get())) {
+          removeParameter(collectionParameters, FILTER);
+          removeParameter(collectionParameters, FILTER_LANG);
+          collectionParameters.put(FILTER, cql.write(collectionFilter, Cql.Format.TEXT));
+          collectionParameters.put(FILTER_LANG, "cql2-text");
+        }
+      }
+
+      for (String name : unknownParameters(publicParameters, collectionParameters)) {
+        rejections.merge(name, 1, Integer::sum);
+        selects = false;
+      }
+      for (Map.Entry<String, String> parameter : collectionParameters.entrySet()) {
+        for (OgcApiQueryParameter definition : publicParameters) {
+          if (definition.getName().equalsIgnoreCase(parameter.getKey())) {
+            Optional<String> error =
+                definition.validate(
+                    apiData, Optional.of(collectionId), List.of(parameter.getValue()));
+            if (error.isPresent()) {
+              selects = false;
+              rejections.merge(parameter.getKey(), 1, Integer::sum);
+              invalid
+                  .computeIfAbsent(parameter.getKey(), key -> new LinkedHashSet<>())
+                  .add(error.get());
+            }
+          }
+        }
+      }
+
+      if (selects) {
+        parameterSets.put(
+            collectionId,
+            QueryParameterSet.of(definitions, collectionParameters)
+                .evaluate(api, Optional.of(collectionData)));
+      }
+    }
+
+    List<String> errors =
+        selectionErrors(collections.size(), rejections, invalid, List.copyOf(validParameters));
+    filter
+        .map(expression -> cql.findInvalidProperties(expression, filterProperties))
+        .filter(properties -> !properties.isEmpty())
+        .ifPresent(
+            properties ->
+                errors.add(
+                    0,
+                    String.format(
+                        "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s.",
+                        String.join(", ", properties))));
+    if (!errors.isEmpty()) {
+      List<String> rejected =
+          rejections.entrySet().stream()
+              .filter(entry -> entry.getValue() == collections.size())
+              .filter(entry -> !invalid.containsKey(entry.getKey()))
+              .map(Map.Entry::getKey)
+              .toList();
+      storedQueryHint(rejected, storedQueryParameters(apiData)).ifPresent(errors::add);
+      throw new IllegalArgumentException(String.join(" ", errors));
+    }
+    return parameterSets;
+  }
+
+  /**
+   * The errors of a selection in several collections: the parameters that every collection rejects.
+   *
+   * @param collections the number of collections
+   * @param rejections per parameter, the number of collections that reject it
+   * @param invalid per parameter, the messages of the collections that know it but not its value
+   * @param validParameters the parameters of the collections
+   */
+  static List<String> selectionErrors(
+      int collections,
+      Map<String, Integer> rejections,
+      Map<String, Set<String>> invalid,
+      List<String> validParameters) {
+    List<String> errors = new ArrayList<>();
+    List<String> everywhere =
+        rejections.entrySet().stream()
+            .filter(entry -> entry.getValue() == collections)
+            .map(Map.Entry::getKey)
+            .sorted()
+            .toList();
+    List<String> unknown = everywhere.stream().filter(name -> !invalid.containsKey(name)).toList();
+    if (!unknown.isEmpty()) {
+      errors.add(
+          String.format(
+              "The following parameters are rejected by all collections: %s. Valid parameters are: %s.",
+              String.join(", ", unknown), String.join(", ", validParameters)));
+    }
+    everywhere.stream()
+        .filter(invalid::containsKey)
+        .forEach(
+            name ->
+                errors.add(
+                    String.format(
+                        "No collection accepts the parameter '%s' with this value. %s",
+                        name, String.join(" ", invalid.get(name)))));
+    return errors;
+  }
+
+  // the parsed filter of a collection source
+  private Optional<Cql2Expression> filter(Map<String, String> parameters) {
+    Optional<String> filter = parameter(parameters, FILTER);
+    if (filter.isEmpty()) {
+      return Optional.empty();
+    }
+    Cql.Format format =
+        parameter(parameters, FILTER_LANG).filter("cql2-json"::equalsIgnoreCase).isPresent()
+            ? Cql.Format.JSON
+            : Cql.Format.TEXT;
+    try {
+      return Optional.of(cql.read(filter.get(), format));
+    } catch (CqlParseException e) {
+      throw new IllegalArgumentException(
+          String.format("The parameter 'filter' is invalid. %s", e.getMessage()), e);
+    }
+  }
+
+  private static Optional<String> parameter(Map<String, String> parameters, String name) {
+    return parameters.entrySet().stream()
+        .filter(entry -> entry.getKey().equalsIgnoreCase(name))
+        .map(Map.Entry::getValue)
+        .findFirst();
+  }
+
+  private static void removeParameter(Map<String, String> parameters, String name) {
+    parameters.keySet().removeIf(key -> key.equalsIgnoreCase(name));
+  }
+
+  private FeatureTypeConfigurationOgcApi collectionData(OgcApi api, String collectionId) {
+    return api.getData()
+        .getCollectionData(collectionId)
+        .filter(collection -> collection.getExtension(FeaturesCoreConfiguration.class).isPresent())
+        .orElseThrow(
+            () ->
+                new IllegalArgumentException(
+                    String.format(
+                        "The collection '%s' does not exist in API '%s'.",
+                        collectionId, api.getId())));
+  }
+
+  private static String itemsPath(String collectionId) {
+    return String.format("/collections/%s/items", collectionId);
+  }
+
+  // the properties with a constant value in the collection, such as the name of the object type
+  private Map<String, String> constants(
+      OgcApiDataV2 apiData, FeatureTypeConfigurationOgcApi collectionData) {
+    Map<String, String> constants = new LinkedHashMap<>();
+    providers
+        .getFeatureSchema(apiData, collectionData)
+        .ifPresent(
+            schema ->
+                schema.getProperties().stream()
+                    .filter(property -> property.getConstantValue().isPresent())
+                    .forEach(
+                        property ->
+                            constants.put(property.getName(), property.getConstantValue().get())));
+    return constants;
+  }
+
+  private Set<String> queryableNames(OgcApi api, String collectionId) {
+    return queryables(api, collectionId)
+        .map(
+            schema ->
+                schema.getAllNestedProperties().stream()
+                    .map(FeatureSchema::getFullPathAsString)
+                    .collect(Collectors.toSet()))
+        .orElse(Set.of());
   }
 
   private Selection storedQuery(OgcApi api, String queryId, Map<String, String> parameters) {
@@ -507,7 +752,7 @@ class FeatureSelection {
     if (collections.isEmpty()) {
       collections = resolved.getQuery().getCollections();
     }
-    return new Selection(api, collections, Map.of(), Optional.of(resolved), Map.of());
+    return new Selection(api, collections, Map.of(), Optional.of(resolved), Map.of(), collections);
   }
 
   // an /items or /search URL of the same API

@@ -21,6 +21,7 @@ import de.ii.ogcapi.processes.features.app.FeatureSelection.Selection;
 import de.ii.ogcapi.processes.features.domain.ProcessesFeaturesConfiguration;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.blobs.domain.ResourceStore;
+import de.ii.xtraplatform.cql.domain.Cql;
 import de.ii.xtraplatform.crs.domain.CrsTransformerFactory;
 import de.ii.xtraplatform.entities.domain.EntityRegistry;
 import de.ii.xtraplatform.xtralink.domain.JobProcessorBase;
@@ -28,6 +29,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,6 +47,9 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
 
   static final String KIND = "feature-aggregate";
 
+  // the collections of a source with several collections in which the conditions select features
+  static final String OUTPUT_COLLECTIONS_SELECTED = "collectionsSelected";
+
   private final FeatureSelection featureSelection;
 
   @Inject
@@ -59,7 +64,8 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
       SearchQueriesHandler searchHandler,
       StoredQueryResolution storedQueryResolution,
       StoredQueryRepository storedQueryRepository,
-      CrsTransformerFactory crsTransformerFactory) {
+      CrsTransformerFactory crsTransformerFactory,
+      Cql cql) {
     super(KIND, resourceStore, entityRegistry);
     this.featureSelection =
         new FeatureSelection(
@@ -71,7 +77,8 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
             searchHandler,
             storedQueryResolution,
             storedQueryRepository,
-            crsTransformerFactory);
+            crsTransformerFactory,
+            cql);
   }
 
   @Override
@@ -132,7 +139,11 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
 
     checkMaximum(read, maximum);
 
-    return aggregator.result();
+    Map<String, Object> result = new LinkedHashMap<>(aggregator.result());
+    if (selection.isMultiCollection() && selection.storedQuery().isEmpty()) {
+      result.put(OUTPUT_COLLECTIONS_SELECTED, selection.collections());
+    }
+    return result;
   }
 
   // a feature outside of the clip area is left out, the virtual properties are computed only when
