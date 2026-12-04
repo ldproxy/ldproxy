@@ -128,6 +128,18 @@ class McpInternalRequestsSpec extends Specification {
         ListParameterValues.split(values.weglaten) == ["geometrie", "status"]
     }
 
+    def 'a list for a parameter that takes one value is passed as a list, not as its text'() {
+        when:
+        Map<String, String> values = McpInternalRequests.queryParameterValues(
+                [status: ["Pand in gebruik", "Verbouwing pand"], gemeentecode: "0307"],
+                [parameter("status"), parameter("gemeentecode")],
+                { new StringSchema() } as Function)
+
+        then:
+        values.status == "Pand in gebruik,Verbouwing pand"
+        values.gemeentecode == "0307"
+    }
+
     def 'the request of a tool call separates the items by a comma and encodes a comma within an item'() {
         given:
         OgcApiDataV2 data = Stub(OgcApiDataV2)
