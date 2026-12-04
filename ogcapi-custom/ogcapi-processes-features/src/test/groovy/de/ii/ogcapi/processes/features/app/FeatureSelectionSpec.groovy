@@ -68,6 +68,38 @@ class FeatureSelectionSpec extends Specification {
         errors == ["The following parameters are rejected: access_token. Valid parameters are: bbox, status."]
     }
 
+    def "parameters of stored queries in a collection source point to source.query"() {
+        given:
+        def queries = [
+                "adres-op-postcode": ["postcode", "huisnummer"] as Set,
+                "panden-in-gebied": ["gebied", "bouwjaarTot", "weglaten"] as Set,
+                "verblijfsobjecten-in-gebied": ["gebied", "weglaten"] as Set,
+        ]
+
+        when:
+        def hint = FeatureSelection.storedQueryHint(["bouwjaarTot", "gebied", "pandStatus"], queries)
+
+        then:
+        hint == Optional.of("The parameters bouwjaarTot, gebied are parameters of stored queries, not of collections."
+                + " To select the features of a stored query, give its id in 'source.query' instead of 'source.collection'"
+                + " and its parameters in 'source.parameters', for example 'source.query': 'panden-in-gebied'.")
+    }
+
+    def "a parameter of several stored queries names them in the order of their ids"() {
+        when:
+        def hint = FeatureSelection.storedQueryHint(["Weglaten"], ["b": ["weglaten"] as Set, "a": ["weglaten"] as Set])
+
+        then:
+        hint.get().startsWith("The parameter Weglaten is a parameter of stored queries")
+        hint.get().endsWith("for example 'source.query': 'a' or 'b'.")
+    }
+
+    def "no message without a parameter of a stored query"() {
+        expect:
+        FeatureSelection.storedQueryHint(["pandStatus"], ["a": ["gebied"] as Set]) == Optional.empty()
+        FeatureSelection.storedQueryHint(["gebied"], [:]) == Optional.empty()
+    }
+
     def "the parameters that only shape or debug a response are dropped"() {
         expect:
         FeatureSelection.parameters([pretty: true, debug: true, "pipeline-skip": "x", status: "y"]) == [status: "y"]
