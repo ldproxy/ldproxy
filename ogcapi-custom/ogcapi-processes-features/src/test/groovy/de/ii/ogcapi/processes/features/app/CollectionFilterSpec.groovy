@@ -77,4 +77,19 @@ class CollectionFilterSpec extends Specification {
                 "No collection accepts the parameter 'bgtFysiekVoorkomen' with this value. value not in the enumeration of wegdeel value not in the enumeration of begroeidterreindeel"
         ]
     }
+
+    def "with one collection the errors read as for a request of its features"() {
+        when:
+        def errors = FeatureSelection.selectionErrors(
+                1,
+                [pandStatus: 1, objecttype: 1],
+                [objecttype: ["In collection 'wegdeel', objecttype is 'wegdeel'."] as Set],
+                ["bbox", "status"])
+
+        then:
+        errors == [
+                "The following parameters are rejected: pandStatus. Valid parameters are: bbox, status.",
+                "In collection 'wegdeel', objecttype is 'wegdeel'."
+        ]
+    }
 }
