@@ -8,11 +8,14 @@
 package de.ii.ogcapi.processes.features.app;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** The inputs of {@code feature-aggregate:execute} that define the groups and the aggregates. */
 record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<Integer> limit) {
@@ -27,6 +30,9 @@ record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<
   static final String INPUT_GROUP_BY = "groupBy";
   static final String INPUT_AGGREGATES = "aggregates";
   static final String INPUT_LIMIT = "limit";
+
+  // the member of a group with the values of its keys
+  static final String KEY = "key";
 
   enum Function {
     COUNT,
@@ -56,14 +62,23 @@ record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<
 
   /**
    * An aggregate: a function, optionally of a property; an average optionally weighted by a second
-   * property.
+   * property. An aggregate with a filter (CQL2 text as a string or CQL2 JSON as an object) uses
+   * only the features of the source that also meet the filter, and needs a name ({@code as}).
    */
-  record Aggregate(Function function, Optional<String> property, Optional<String> weight) {
+  record Aggregate(
+      Function function,
+      Optional<String> property,
+      Optional<String> weight,
+      Optional<Object> filter,
+      Optional<String> as) {
     Aggregate(Function function, Optional<String> property) {
-      this(function, property, Optional.empty());
+      this(function, property, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     String name() {
+      if (as.isPresent()) {
+        return as.get();
+      }
       return property
           .map(
               p ->
@@ -72,6 +87,25 @@ record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<
                       .orElse(String.format("%s(%s)", function.id(), p)))
           .orElse(function.id());
     }
+  }
+
+  /**
+   * One read of the features: the filter on top of the source, none for the features of the source
+   * as they are, and the indices of the aggregates that use these features.
+   */
+  record Read(Optional<Object> filter, List<Integer> aggregates) {}
+
+  /**
+   * The reads, one per distinct filter of the aggregates, in the order of their first aggregate.
+   */
+  List<Read> reads() {
+    Map<Optional<Object>, List<Integer>> reads = new LinkedHashMap<>();
+    for (int i = 0; i < aggregates.size(); i++) {
+      reads.computeIfAbsent(aggregates.get(i).filter(), filter -> new ArrayList<>()).add(i);
+    }
+    return reads.entrySet().stream()
+        .map(entry -> new Read(entry.getKey(), List.copyOf(entry.getValue())))
+        .toList();
   }
 
   /** The properties of the features that the groups and aggregates need. */
@@ -139,8 +173,14 @@ record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<
             String.format("The input 'groupBy' contains the group key '%s' twice.", virtual));
       }
     }
-    if (aggregates.stream().map(Aggregate::name).distinct().count() < aggregates.size()) {
-      throw new IllegalArgumentException("The input 'aggregates' contains an aggregate twice.");
+    Set<String> names = new HashSet<>();
+    for (Aggregate aggregate : aggregates) {
+      if (!names.add(aggregate.name())) {
+        throw new IllegalArgumentException(
+            String.format(
+                "The input 'aggregates' contains the aggregate '%s' twice; give one of them another name with the member 'as'.",
+                aggregate.name()));
+      }
     }
 
     Optional<Integer> limit = Optional.empty();
@@ -214,24 +254,61 @@ record Aggregation(List<GroupKey> groupBy, List<Aggregate> aggregates, Optional<
     }
     if (value instanceof Map<?, ?> map && map.get("function") instanceof String function) {
       Function f = function(function);
+      Optional<Object> filter = filter(map);
+      Optional<String> as = as(map);
+      if (filter.isPresent() && as.isEmpty()) {
+        throw new IllegalArgumentException(
+            String.format(
+                "The aggregate '%s' with a filter needs a name, the member 'as'.", function));
+      }
       Object property = map.get("property");
       if (Objects.isNull(property)) {
         if (f != Function.COUNT) {
           throw new IllegalArgumentException(
               String.format("The aggregate '%s' needs a property.", function));
         }
-        return new Aggregate(f, Optional.empty());
+        return new Aggregate(f, Optional.empty(), Optional.empty(), filter, as);
       }
       if (GEOMETRY.equals(property) || COLLECTION.equals(property)) {
         throw new IllegalArgumentException(
             String.format("The property '%s' can only be a group key.", property));
       }
       if (property instanceof String p) {
-        return new Aggregate(f, Optional.of(property(p, INPUT_AGGREGATES)), weight(f, map));
+        return new Aggregate(
+            f, Optional.of(property(p, INPUT_AGGREGATES)), weight(f, map), filter, as);
       }
     }
     throw new IllegalArgumentException(
         "An aggregate must be 'count' or an object with the members 'function' and 'property'.");
+  }
+
+  // the optional filter of an aggregate, CQL2 text or CQL2 JSON
+  private static Optional<Object> filter(Map<?, ?> aggregate) {
+    Object filter = aggregate.get("filter");
+    if (Objects.isNull(filter)) {
+      return Optional.empty();
+    }
+    if ((filter instanceof String text && !text.isBlank()) || filter instanceof Map<?, ?>) {
+      return Optional.of(filter);
+    }
+    throw new IllegalArgumentException(
+        "The filter of an aggregate must be CQL2 text (a string) or CQL2 JSON (an object).");
+  }
+
+  // the optional name of an aggregate in the groups and the total
+  private static Optional<String> as(Map<?, ?> aggregate) {
+    Object as = aggregate.get("as");
+    if (Objects.isNull(as)) {
+      return Optional.empty();
+    }
+    if (!(as instanceof String name) || name.isBlank()) {
+      throw new IllegalArgumentException("The name of an aggregate ('as') must be a string.");
+    }
+    if (KEY.equals(name)) {
+      throw new IllegalArgumentException(
+          String.format("The name '%s' is reserved for the key of a group.", KEY));
+    }
+    return Optional.of(name);
   }
 
   // the optional weight of an average

@@ -7,6 +7,7 @@
  */
 package de.ii.ogcapi.processes.features.app;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.ii.ogcapi.common.domain.QueryParameterProfile;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
@@ -37,6 +38,7 @@ import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
 import de.ii.ogcapi.foundation.domain.Profile;
 import de.ii.ogcapi.foundation.domain.QueryParameterSet;
 import de.ii.xtraplatform.base.domain.AppContext;
+import de.ii.xtraplatform.cql.domain.And;
 import de.ii.xtraplatform.cql.domain.Bbox;
 import de.ii.xtraplatform.cql.domain.Cql;
 import de.ii.xtraplatform.cql.domain.Cql2Expression;
@@ -197,11 +199,24 @@ class FeatureSelection {
    * @throws IllegalArgumentException if the input is invalid
    */
   Selection select(OgcApi api, Object input) {
+    return select(api, input, Optional.empty());
+  }
+
+  /**
+   * Parses and checks the input {@code source} with a condition that the features must also meet,
+   * on top of the parameters of the source. Only a source of the features of collections takes a
+   * condition.
+   *
+   * @param condition the condition, see {@link #condition}
+   * @throws IllegalArgumentException if the input is invalid or a condition is given for a stored
+   *     query
+   */
+  Selection select(OgcApi api, Object input, Optional<Cql2Expression> condition) {
     if (!(input instanceof Map<?, ?> source)) {
       throw new IllegalArgumentException("The input 'source' must be an object.");
     }
     if (source.get("href") instanceof String href) {
-      return fromHref(api, href);
+      return fromHref(api, href, condition);
     }
 
     Map<String, String> parameters = parameters(source.get("parameters"));
@@ -212,9 +227,47 @@ class FeatureSelection {
           "The input 'source' must have exactly one of the members 'collection', 'query' and 'href'.");
     }
     if (query instanceof String queryId) {
+      noCondition(condition);
       return storedQuery(api, queryId, parameters);
     }
-    return items(api, collections(collection), parameters);
+    return items(api, collections(collection), parameters, condition);
+  }
+
+  /**
+   * Parses a condition on the features: CQL2 text as a string or CQL2 JSON as an object.
+   *
+   * @throws IllegalArgumentException if the condition is invalid
+   */
+  Cql2Expression condition(Object value) {
+    try {
+      if (value instanceof String text) {
+        return cql.read(text, Cql.Format.TEXT);
+      }
+      return cql.read(MAPPER.writeValueAsString(value), Cql.Format.JSON);
+    } catch (CqlParseException | JsonProcessingException e) {
+      throw new IllegalArgumentException(
+          String.format("The filter is invalid. %s", e.getMessage()), e);
+    }
+  }
+
+  private static void noCondition(Optional<Cql2Expression> condition) {
+    if (condition.isPresent()) {
+      throw new IllegalArgumentException(
+          "A filter of an aggregate needs a source of the features of collections, not of a stored query.");
+    }
+  }
+
+  // the filter of a collection source AND the condition
+  private Optional<Cql2Expression> filter(
+      Map<String, String> parameters, Optional<Cql2Expression> condition) {
+    Optional<Cql2Expression> filter = filter(parameters);
+    if (condition.isEmpty()) {
+      return filter;
+    }
+    return Optional.of(
+        filter
+            .<Cql2Expression>map(sourceFilter -> And.of(sourceFilter, condition.get()))
+            .orElse(condition.get()));
   }
 
   /**
@@ -468,10 +521,14 @@ class FeatureSelection {
         .toList();
   }
 
-  private Selection items(OgcApi api, List<String> collections, Map<String, String> allParameters) {
+  private Selection items(
+      OgcApi api,
+      List<String> collections,
+      Map<String, String> allParameters,
+      Optional<Cql2Expression> condition) {
     Map<String, String> parameters = withoutOutput(allParameters);
     Map<String, QueryParameterSet> parameterSets =
-        selectInCollections(api, collections, parameters);
+        selectInCollections(api, collections, parameters, condition);
     Map<String, String> outputParameters = new LinkedHashMap<>();
     allParameters.forEach(
         (name, value) -> {
@@ -494,12 +551,17 @@ class FeatureSelection {
    * selects no feature there (the property has no value), a property with a constant value in a
    * collection, such as the object type, has that value. A collection in which the conditions
    * select no feature is not read. A parameter is an error only if no collection accepts it, so a
-   * source with one collection is checked as strictly as a request of its features.
+   * source with one collection is checked as strictly as a request of its features. A condition
+   * applies on top of the parameter {@code filter}.
    */
   private Map<String, QueryParameterSet> selectInCollections(
-      OgcApi api, List<String> collections, Map<String, String> parameters) {
+      OgcApi api,
+      List<String> collections,
+      Map<String, String> parameters,
+      Optional<Cql2Expression> condition) {
     OgcApiDataV2 apiData = api.getData();
-    Optional<Cql2Expression> filter = filter(parameters);
+    Optional<Cql2Expression> sourceFilter = filter(parameters);
+    Optional<Cql2Expression> filter = filter(parameters, condition);
     Map<String, QueryParameterSet> parameterSets = new LinkedHashMap<>();
     // per parameter: the number of collections that reject it, and the messages of those that
     // know the parameter but not its value
@@ -551,7 +613,7 @@ class FeatureSelection {
         } else if (CollectionFilter.isTrue(collectionFilter)) {
           removeParameter(collectionParameters, FILTER);
           removeParameter(collectionParameters, FILTER_LANG);
-        } else if (!collectionFilter.equals(filter.get())) {
+        } else if (condition.isPresent() || !collectionFilter.equals(filter.get())) {
           removeParameter(collectionParameters, FILTER);
           removeParameter(collectionParameters, FILTER_LANG);
           collectionParameters.put(FILTER, cql.write(collectionFilter, Cql.Format.TEXT));
@@ -590,16 +652,22 @@ class FeatureSelection {
 
     List<String> errors =
         selectionErrors(collections.size(), rejections, invalid, List.copyOf(validParameters));
-    filter
-        .map(expression -> cql.findInvalidProperties(expression, filterProperties))
-        .filter(properties -> !properties.isEmpty())
+    invalidProperties(condition, filterProperties)
+        .ifPresent(
+            properties ->
+                errors.add(
+                    0,
+                    String.format(
+                        "The filter is invalid. Unknown or forbidden properties used: %s",
+                        properties)));
+    invalidProperties(sourceFilter, filterProperties)
         .ifPresent(
             properties ->
                 errors.add(
                     0,
                     String.format(
                         "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s",
-                        UnknownProperties.message(properties, filterProperties))));
+                        properties)));
     if (!errors.isEmpty()) {
       List<String> rejected =
           rejections.entrySet().stream()
@@ -611,6 +679,15 @@ class FeatureSelection {
       throw new IllegalArgumentException(String.join(" ", errors));
     }
     return parameterSets;
+  }
+
+  // the message on the unknown properties of a filter, if any
+  private Optional<String> invalidProperties(
+      Optional<Cql2Expression> filter, Set<String> filterProperties) {
+    return filter
+        .map(expression -> cql.findInvalidProperties(expression, filterProperties))
+        .filter(properties -> !properties.isEmpty())
+        .map(properties -> UnknownProperties.message(properties, filterProperties));
   }
 
   /**
@@ -743,7 +820,7 @@ class FeatureSelection {
   }
 
   // an /items or /search URL of the same API
-  private Selection fromHref(OgcApi api, String href) {
+  private Selection fromHref(OgcApi api, String href, Optional<Cql2Expression> condition) {
     URI uri;
     try {
       uri = URI.create(href);
@@ -766,9 +843,10 @@ class FeatureSelection {
     String[] segments = uri.getPath().substring(apiPath.length()).split("/");
     Map<String, String> parameters = queryString(uri.getRawQuery());
     if (segments.length == 3 && "collections".equals(segments[0]) && "items".equals(segments[2])) {
-      return items(api, List.of(segments[1]), parameters);
+      return items(api, List.of(segments[1]), parameters, condition);
     }
     if (segments.length == 2 && "search".equals(segments[0])) {
+      noCondition(condition);
       return storedQuery(api, segments[1], parameters);
     }
     throw new IllegalArgumentException(

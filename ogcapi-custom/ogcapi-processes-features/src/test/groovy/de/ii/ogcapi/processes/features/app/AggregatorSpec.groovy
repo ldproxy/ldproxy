@@ -292,6 +292,66 @@ class AggregatorSpec extends Specification {
         [aggregates: [[function: "sum", property: "p", weight: "n"]]]          || "Only the aggregate 'avg' takes a weight"
         [aggregates: [[function: "avg", property: "p", weight: 1]]]            || "must be the name of a property"
         [aggregates: [[function: "avg", property: "p", weight: '$collection']]] || "can only be a group key"
+        [aggregates: [[function: "count", filter: "s = 'a'"]]]                 || "needs a name, the member 'as'"
+        [aggregates: [[function: "count", filter: 5, as: "n"]]]                || "CQL2 text (a string) or CQL2 JSON (an object)"
+        [aggregates: [[function: "count", filter: " ", as: "n"]]]              || "CQL2 text (a string) or CQL2 JSON (an object)"
+        [aggregates: [[function: "count", as: "key"]]]                         || "reserved for the key of a group"
+        [aggregates: [[function: "count", as: ""]]]                            || "must be a string"
+        [aggregates: ["count", [function: "max", property: "p", as: "count"]]] || "the aggregate 'count' twice"
+    }
+
+    def "an aggregate is named by 'as', the default name is derived from the function and the property"() {
+        when:
+        def aggregation = Aggregation.of([aggregates: [[function: "median", property: "jaar", as: "mediaan"], [function: "max", property: "jaar"], [function: "count", filter: "s = 'a'", as: "a"]]])
+
+        then:
+        aggregation.aggregates()*.name() == ["mediaan", "max(jaar)", "a"]
+        aggregation.aggregates()[2].filter() == Optional.of("s = 'a'")
+    }
+
+    def "the aggregates are read once per distinct filter, in the order of their first aggregate"() {
+        given:
+        def json = [op: "=", args: [[property: "s"], "b"]]
+
+        when:
+        def reads = Aggregation.of([aggregates: [
+                [function: "count", filter: "s = 'a'", as: "a"],
+                "count",
+                [function: "max", property: "j", filter: "s = 'a'", as: "maxA"],
+                [function: "count", filter: json, as: "b"]]]).reads()
+
+        then:
+        reads == [
+                new Aggregation.Read(Optional.of("s = 'a'"), [0, 2]),
+                new Aggregation.Read(Optional.empty(), [1]),
+                new Aggregation.Read(Optional.of(json), [3])]
+    }
+
+    def "the features of several reads form one table, each feature counts only in the aggregates of its read"() {
+        given:
+        def aggregation = Aggregation.of([groupBy: ["wijk"], aggregates: [
+                [function: "median", property: "jaar", filter: "status = 'in gebruik'", as: "mediaan"],
+                [function: "count", filter: "status = 'gesloopt'", as: "gesloopt"]]])
+        def reads = aggregation.reads()
+        def aggregator = new Aggregator(aggregation, false)
+
+        when:
+        // the first read: the features in use
+        aggregator.add(feature([wijk: ["A"], jaar: [1990L]]), [:], reads[0].aggregates())
+        aggregator.add(feature([wijk: ["A"], jaar: [2000L]]), [:], reads[0].aggregates())
+        aggregator.add(feature([wijk: ["B"], jaar: [1950L]]), [:], reads[0].aggregates())
+        // the second read: the demolished features, with a year that must not count in the median
+        aggregator.add(feature([wijk: ["A"], jaar: [1800L]]), [:], reads[1].aggregates())
+        aggregator.add(feature([wijk: ["C"], jaar: [1800L]]), [:], reads[1].aggregates())
+        def result = aggregator.result()
+
+        then:
+        result.groups == [
+                [key: [wijk: "A"], mediaan: 1995L, gesloopt: 1L],
+                [key: [wijk: "B"], mediaan: 1950L, gesloopt: 0L],
+                [key: [wijk: "C"], mediaan: null, gesloopt: 1L]]
+        result.total == [mediaan: 1990L, gesloopt: 2L]
+        result.featuresScanned == 5L
     }
 
     def "the properties of the groups and aggregates"() {

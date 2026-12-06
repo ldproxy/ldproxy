@@ -57,8 +57,13 @@ import jakarta.inject.Singleton;
  *       `avg` takes an optional member `"weight"`, the name of a property whose value weights the
  *       values of a feature, for example the number of dwellings for a percentage; features
  *       without a single numeric weight are left out. The virtual properties `$area` and `$length` are the area and the length of the primary
- *       geometry in the native coordinate reference system, which must be projected. Default is
- *       `count`.
+ *       geometry in the native coordinate reference system, which must be projected. An aggregate
+ *       takes an optional member `"filter"`, a CQL2 filter as text (a string) or as JSON (an
+ *       object): it then uses only the features of the source that also meet the filter, which
+ *       needs a source of the features of collections. The optional member `"as"` is the name of
+ *       the aggregate in the outputs and is required with a filter. The features are read once for
+ *       each distinct filter; a group that a read does not find has the count 0 and no value of
+ *       the other aggregates. Default is `count`.
  *     - `clip`: only the features that intersect an area, either `{"point": [lon, lat],
  *       "distance": ...}` with a distance in meters or `{"geometry": {...}}` with a GeoJSON polygon
  *       in CRS84; `$area` and `$length` are computed for the part within the area.
@@ -66,7 +71,8 @@ import jakarta.inject.Singleton;
  *       descending.
  *     </code>
  *     <p>The outputs are `groups` (the groups with their key and aggregates), `total` (the
- *     aggregates of all features), `featuresScanned` and `groupsTruncated`.
+ *     aggregates of all features), `featuresScanned` (with filters on aggregates, the sum over all
+ *     reads) and `groupsTruncated`.
  *     <p>The step `feature-nearest:execute` takes the inputs `point` (`[lon, lat]` in CRS84),
  *     `distance` (the maximum distance in meters) and `limit` (the maximum number of features, at
  *     most 100, default 10). The output `features` is a GeoJSON feature collection in which each
@@ -175,8 +181,14 @@ import jakarta.inject.Singleton;
  *       Wert die Werte eines Features gewichtet, zum Beispiel die Anzahl der Wohnungen bei einem
  *       Prozentsatz; Features ohne genau ein numerisches Gewicht bleiben unberücksichtigt. Die
  *       virtuellen Eigenschaften `$area` und `$length` sind die Fläche und die Länge
- *       der primären Geometrie im nativen Koordinatenreferenzsystem, das projiziert sein muss.
- *       Default ist `count`.
+ *       der primären Geometrie im nativen Koordinatenreferenzsystem, das projiziert sein muss. Ein
+ *       Aggregat hat ein optionales Element `"filter"`, einen CQL2-Filter als Text (eine
+ *       Zeichenkette) oder als JSON (ein Objekt): Es verwendet dann nur die Features der Quelle,
+ *       die auch den Filter erfüllen; das erfordert eine Quelle mit den Features von Collections.
+ *       Das optionale Element `"as"` ist der Name des Aggregats in den Ausgaben und bei einem
+ *       Filter erforderlich. Die Features werden je unterschiedlichem Filter einmal gelesen; eine
+ *       Gruppe, die ein Lesevorgang nicht findet, hat die Anzahl 0 und keinen Wert der übrigen
+ *       Aggregate. Default ist `count`.
  *     - `clip`: nur die Features, die ein Gebiet schneiden, entweder `{"point": [lon, lat],
  *       "distance": ...}` mit einer Entfernung in Metern oder `{"geometry": {...}}` mit einem
  *       GeoJSON-Polygon in CRS84; `$area` und `$length` werden für den Teil innerhalb des Gebiets
@@ -185,7 +197,8 @@ import jakarta.inject.Singleton;
  *       Aggregat sortiert.
  *     </code>
  *     <p>Die Ausgaben sind `groups` (die Gruppen mit ihrem Schlüssel und ihren Aggregaten), `total`
- *     (die Aggregate aller Features), `featuresScanned` und `groupsTruncated`.
+ *     (die Aggregate aller Features), `featuresScanned` (bei Filtern an Aggregaten die Summe über
+ *     alle Lesevorgänge) und `groupsTruncated`.
  *     <p>Der Schritt `feature-nearest:execute` hat die Eingaben `point` (`[lon, lat]` in CRS84),
  *     `distance` (die maximale Entfernung in Metern) und `limit` (die maximale Anzahl an Features,
  *     höchstens 100, Default 10). Die Ausgabe `features` ist eine GeoJSON-FeatureCollection, in der

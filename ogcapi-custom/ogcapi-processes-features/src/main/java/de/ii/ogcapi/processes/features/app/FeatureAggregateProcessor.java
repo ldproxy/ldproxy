@@ -30,12 +30,14 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.prep.PreparedGeometry;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
@@ -89,8 +91,8 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
       ExecutionRequestContext requestContext)
       throws IOException {
     Aggregation aggregation = Aggregation.of(inputs);
-    Selection selection =
-        featureSelection.select(api, required(inputs, FeatureSelection.INPUT_SOURCE));
+    Object source = required(inputs, FeatureSelection.INPUT_SOURCE);
+    Selection selection = featureSelection.select(api, source);
 
     Set<String> known = featureSelection.properties(selection);
     List<String> unknown =
@@ -126,24 +128,64 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
             .cellWidth()
             .map(width -> new GridCells(width, featureSelection.fromNative(api)));
 
+    // all selections are checked before features are read
+    Map<Aggregation.Read, Selection> reads = new LinkedHashMap<>();
+    for (Aggregation.Read read : aggregation.reads()) {
+      reads.put(read, select(api, source, selection, aggregation, read));
+    }
+
     Aggregator aggregator = new Aggregator(aggregation, selection.isMultiCollection());
     OptionalInt maximum = maximumFeatures(configuration);
-    long read =
-        featureSelection.read(
-            selection,
-            aggregation.properties(),
-            aggregation.needsGeometry() || clip.isPresent(),
-            clip,
-            maximum,
-            record -> add(aggregator, aggregation, record, clipGeometry, clipArea, cells));
-
-    checkMaximum(read, maximum);
+    long read = 0;
+    Set<String> collectionsSelected = new LinkedHashSet<>();
+    for (Map.Entry<Aggregation.Read, Selection> entry : reads.entrySet()) {
+      List<Integer> aggregates = entry.getKey().aggregates();
+      // the maximum applies to the features of all reads
+      OptionalInt remaining =
+          maximum.isPresent()
+              ? OptionalInt.of((int) Math.max(0, maximum.getAsInt() - read))
+              : maximum;
+      read +=
+          featureSelection.read(
+              entry.getValue(),
+              aggregation.properties(),
+              aggregation.needsGeometry() || clip.isPresent(),
+              clip,
+              remaining,
+              record ->
+                  add(aggregator, aggregation, record, clipGeometry, clipArea, cells, aggregates));
+      checkMaximum(read, maximum);
+      collectionsSelected.addAll(entry.getValue().collections());
+    }
 
     Map<String, Object> result = new LinkedHashMap<>(aggregator.result());
     if (selection.isMultiCollection() && selection.storedQuery().isEmpty()) {
-      result.put(OUTPUT_COLLECTIONS_SELECTED, selection.collections());
+      result.put(OUTPUT_COLLECTIONS_SELECTED, List.copyOf(collectionsSelected));
     }
     return result;
+  }
+
+  // the selection of a read: the source, with the filter of its aggregates on top
+  private Selection select(
+      OgcApi api,
+      Object source,
+      Selection selection,
+      Aggregation aggregation,
+      Aggregation.Read read) {
+    if (read.filter().isEmpty()) {
+      return selection;
+    }
+    String names =
+        read.aggregates().stream()
+            .map(i -> aggregation.aggregates().get(i).name())
+            .collect(Collectors.joining("', '"));
+    try {
+      return featureSelection.select(
+          api, source, Optional.of(featureSelection.condition(read.filter().get())));
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(
+          String.format("Aggregate '%s': %s", names, e.getMessage()), e);
+    }
   }
 
   // a feature outside of the clip area is left out, the virtual properties are computed only when
@@ -154,7 +196,8 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
       FeatureRecord record,
       Optional<Geometry> clip,
       Optional<PreparedGeometry> clipArea,
-      Optional<GridCells> cells) {
+      Optional<GridCells> cells,
+      List<Integer> aggregates) {
     Optional<Geometry> geometry = record.geometry();
     if (clipArea.isPresent()
         && (geometry.isEmpty() || !clipArea.get().intersects(geometry.get()))) {
@@ -167,6 +210,6 @@ public class FeatureAggregateProcessor extends FeatureProcessor {
       }
       cells.ifPresent(grid -> virtualValues.put(Aggregation.GEOMETRY, grid.center(geometry.get())));
     }
-    aggregator.add(record, virtualValues);
+    aggregator.add(record, virtualValues, aggregates);
   }
 }
