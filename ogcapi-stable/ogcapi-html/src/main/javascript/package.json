@@ -45,7 +45,7 @@
     "@types/qs": "6.15.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.0",
+    "@vitejs/plugin-react": "6.3.1",
     "@xtramaps/web-map-cesium": "1.2.3",
     "@xtramaps/web-map-maplibre": "1.2.3",
     "eslint": "10.15.0",
