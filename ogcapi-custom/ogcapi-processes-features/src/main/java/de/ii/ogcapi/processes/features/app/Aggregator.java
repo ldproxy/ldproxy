@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * Computes the groups and aggregates of {@code feature-aggregate:execute} from a stream of
@@ -43,6 +44,7 @@ class Aggregator {
   private final List<String> keyNames;
   private final Map<List<Object>, List<Accumulator>> groups;
   private final List<Accumulator> total;
+  private final List<Integer> allAggregates;
   private long featuresScanned;
 
   /**
@@ -60,6 +62,7 @@ class Aggregator {
     aggregation.groupBy().forEach(key -> keyNames.add(key.property()));
     this.groups = new LinkedHashMap<>();
     this.total = accumulators();
+    this.allAggregates = IntStream.range(0, aggregation.aggregates().size()).boxed().toList();
   }
 
   long getFeaturesScanned() {
@@ -72,6 +75,19 @@ class Aggregator {
    *     center of its grid cell
    */
   void add(FeatureRecord record, Map<String, Object> virtualValues) {
+    add(record, virtualValues, allAggregates);
+  }
+
+  /**
+   * Adds a feature of a read of several, see {@link Aggregation#reads()}: the feature counts only
+   * in the given aggregates, but forms its groups as any feature. A feature that several reads
+   * return is scanned once per read.
+   *
+   * @param record the feature
+   * @param virtualValues the values of the virtual properties
+   * @param aggregates the indices of the aggregates that use the feature
+   */
+  void add(FeatureRecord record, Map<String, Object> virtualValues, List<Integer> aggregates) {
     featuresScanned++;
 
     List<List<Object>> dimensions = new ArrayList<>();
@@ -88,12 +104,19 @@ class Aggregator {
       dimensions.add(bucketed.isEmpty() ? singleton(null) : bucketed);
     }
 
+    // the values and weights of the aggregates that use the feature, null for the others
     List<List<Object>> aggregateValues = new ArrayList<>();
     List<List<Object>> weights = new ArrayList<>();
-    for (Aggregate aggregate : aggregation.aggregates()) {
-      aggregateValues.add(
-          aggregate.property().map(p -> values(record, virtualValues, p)).orElse(List.of()));
-      weights.add(aggregate.weight().map(w -> values(record, virtualValues, w)).orElse(List.of()));
+    for (int i = 0; i < aggregation.aggregates().size(); i++) {
+      aggregateValues.add(null);
+      weights.add(null);
+    }
+    for (int i : aggregates) {
+      Aggregate aggregate = aggregation.aggregates().get(i);
+      aggregateValues.set(
+          i, aggregate.property().map(p -> values(record, virtualValues, p)).orElse(List.of()));
+      weights.set(
+          i, aggregate.weight().map(w -> values(record, virtualValues, w)).orElse(List.of()));
     }
 
     accumulate(total, aggregateValues, weights);
@@ -124,7 +147,7 @@ class Aggregator {
       for (int i = 0; i < keyNames.size(); i++) {
         key.put(keyNames.get(i), entry.getKey().get(i));
       }
-      group.put("key", key);
+      group.put(Aggregation.KEY, key);
       group.putAll(values(entry.getValue()));
       groupList.add(group);
     }
@@ -159,10 +182,13 @@ class Aggregator {
     return accumulators;
   }
 
+  // an aggregate without values does not use the feature
   private static void accumulate(
       List<Accumulator> accumulators, List<List<Object>> values, List<List<Object>> weights) {
     for (int i = 0; i < accumulators.size(); i++) {
-      accumulators.get(i).add(values.get(i), weights.get(i));
+      if (Objects.nonNull(values.get(i))) {
+        accumulators.get(i).add(values.get(i), weights.get(i));
+      }
     }
   }
 

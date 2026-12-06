@@ -8,9 +8,71 @@
 package de.ii.ogcapi.processes.features.app
 
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter
+import de.ii.xtraplatform.cql.app.CqlImpl
+import de.ii.xtraplatform.cql.domain.Cql
 import spock.lang.Specification
 
 class FeatureSelectionSpec extends Specification {
+
+    static FeatureSelection selection() {
+        new FeatureSelection(null, null, null, null, null, null, null, null, null, new CqlImpl())
+    }
+
+    def "the filter of an aggregate is combined with the filter of the source"() {
+        given:
+        def selection = selection()
+        def condition = selection.condition("status = 'Pand gesloopt'")
+
+        when:
+        def filter = selection.filter(source, Optional.of(condition))
+
+        then:
+        new CqlImpl().write(filter.get(), Cql.Format.TEXT) == expected
+
+        where:
+        source                                                                                  || expected
+        [gemeentecode: "0307"]                                                                  || "status = 'Pand gesloopt'"
+        [gemeentecode: "0307", filter: "bouwjaar > 2000"]                                       || "bouwjaar > 2000 AND status = 'Pand gesloopt'"
+        [FILTER: '{"op":"<","args":[{"property":"bouwjaar"},1900]}', "Filter-Lang": "cql2-json"] || "bouwjaar < 1900 AND status = 'Pand gesloopt'"
+    }
+
+    def "without a filter of an aggregate the filter of the source stays as it is"() {
+        given:
+        def selection = selection()
+
+        expect:
+        selection.filter([filter: "bouwjaar = 1990"], Optional.empty()) == Optional.of(selection.condition("bouwjaar = 1990"))
+        selection.filter([gemeentecode: "0307"], Optional.empty()) == Optional.empty()
+    }
+
+    def "the filter of an aggregate is CQL2 text or CQL2 JSON"() {
+        given:
+        def selection = selection()
+
+        expect:
+        selection.condition("status = 'a'") == selection.condition([op: "=", args: [[property: "status"], "a"]])
+    }
+
+    def "an invalid filter of an aggregate is rejected"() {
+        when:
+        selection().condition("status = ")
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.startsWith("The filter is invalid.")
+    }
+
+    def "a filter of an aggregate needs a source of the features of collections"() {
+        given:
+        def selection = selection()
+
+        when:
+        selection.select(null, [query: "panden-in-gebied"], Optional.of(selection.condition("status = 'x'")))
+
+        then:
+        IllegalArgumentException e = thrown()
+        e.message.contains("not of a stored query")
+    }
 
     def "parameter values are written as in a query string, the ignored parameters are dropped, those that shape the returned features are kept"() {
         expect:
