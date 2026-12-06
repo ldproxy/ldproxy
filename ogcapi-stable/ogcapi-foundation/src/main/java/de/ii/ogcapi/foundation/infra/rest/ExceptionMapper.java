@@ -17,8 +17,10 @@ import de.ii.ogcapi.foundation.domain.FormatExtension;
 import de.ii.ogcapi.foundation.domain.FormatNotSupportedException;
 import de.ii.ogcapi.foundation.domain.TypedClientErrorException;
 import de.ii.ogcapi.foundation.domain.UpstreamErrorException;
+import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.base.domain.LogContext;
 import de.ii.xtraplatform.base.domain.resiliency.VolatileUnavailableException;
+import de.ii.xtraplatform.web.domain.ForwardedUri;
 import io.dropwizard.jersey.errors.LoggingExceptionMapper;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -28,11 +30,13 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.PathSegment;
 import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.ext.Provider;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -67,14 +71,17 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
   private HttpHeaders httpHeaders;
 
   private final ContentNegotiationMediaType contentNegotiationMediaType;
+  private final AppContext appContext;
 
   @Inject
   public ExceptionMapper(
       ExtensionRegistry extensionRegistry,
-      ContentNegotiationMediaType contentNegotiationMediaType) {
+      ContentNegotiationMediaType contentNegotiationMediaType,
+      AppContext appContext) {
     super();
     this.extensionRegistry = extensionRegistry;
     this.contentNegotiationMediaType = contentNegotiationMediaType;
+    this.appContext = appContext;
   }
 
   private static boolean isHtml(ExceptionFormatExtension format) {
@@ -153,7 +160,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.serverError()
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     responseStatus.getStatusCode(),
                     responseStatus.getReasonPhrase(),
@@ -173,7 +181,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.status(responseStatus)
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     responseStatus.getStatusCode(), responseStatus.getReasonPhrase(), msg)))
         .build();
@@ -192,7 +201,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.status(responseStatus)
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     responseStatus.getStatusCode(), responseStatus.getReasonPhrase(), msg)))
         .build();
@@ -213,7 +223,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.status(responseStatus)
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     responseStatus.getStatusCode(), responseStatus.getReasonPhrase(), msg)))
         .build();
@@ -243,7 +254,7 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
 
       return Response.fromResponse(response)
           .type(exceptionFormat.getMediaType().type())
-          .entity(exceptionFormat.getExceptionEntity(apiErrorMessage))
+          .entity(toEntity(exceptionFormat, apiErrorMessage))
           .build();
     } else if (exception instanceof UpstreamErrorException upstream) {
       // no error of this server to log with a stack trace; whoever raised it logs the cause
@@ -257,7 +268,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
       return Response.status(response.getStatus())
           .type(exceptionFormat.getMediaType().type())
           .entity(
-              exceptionFormat.getExceptionEntity(
+              toEntity(
+                  exceptionFormat,
                   new ApiErrorMessage(
                       response.getStatus(),
                       response.getStatusInfo().getReasonPhrase(),
@@ -275,7 +287,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.status(response.getStatus())
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     response.getStatus(),
                     response.getStatusInfo().getReasonPhrase(),
@@ -294,7 +307,8 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
     return Response.status(responseStatus)
         .type(exceptionFormat.getMediaType().type())
         .entity(
-            exceptionFormat.getExceptionEntity(
+            toEntity(
+                exceptionFormat,
                 new ApiErrorMessage(
                     responseStatus.getStatusCode(), responseStatus.getReasonPhrase(), msg)))
         .build();
@@ -315,6 +329,29 @@ public class ExceptionMapper extends LoggingExceptionMapper<Throwable> {
       LOGGER.debug(LogContext.MARKER.STACKTRACE, "Stacktrace:", exception);
     }
     return id;
+  }
+
+  private Object toEntity(ExceptionFormatExtension exceptionFormat, ApiErrorMessage errorMessage) {
+    return exceptionFormat.getExceptionEntity(errorMessage, getApiPath());
+  }
+
+  // The external path of the API: the path prefix of the web application (as forwarded by a
+  // reverse proxy or configured) followed by the first segment of the request path. Static
+  // resources are served below this path also when no API with this id exists. For a request to
+  // the web application root, the path prefix.
+  private String getApiPath() {
+    String forwardedPrefix = httpHeaders.getHeaderString(ForwardedUri.X_FORWARDED_PREFIX);
+    List<String> segments =
+        new ArrayList<>(
+            Objects.nonNull(forwardedPrefix)
+                ? ForwardedUri.PATH_SPLITTER.splitToList(forwardedPrefix)
+                : appContext.getPathPrefix());
+    uriInfo.getPathSegments(false).stream()
+        .map(PathSegment::getPath)
+        .filter(segment -> !segment.isEmpty())
+        .findFirst()
+        .ifPresent(segments::add);
+    return segments.isEmpty() ? "" : "/" + String.join("/", segments);
   }
 
   private String getRequestPath(@SuppressWarnings("SameParameterValue") boolean queryParameters) {

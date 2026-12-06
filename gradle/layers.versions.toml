@@ -1,5 +1,4 @@
 [versions]
-xtraplatform-core    = '7.1.0-aird-SNAPSHOT'
-xtraplatform-native  = '2.7.0-SNAPSHOT'
-xtraplatform-spatial = '8.1.0-aird-SNAPSHOT'
-
+xtraplatform-core    = '7.2.0-aird-SNAPSHOT'
+xtraplatform-native  = '2.8.0-SNAPSHOT'
+xtraplatform-spatial = '8.2.0-aird-SNAPSHOT'

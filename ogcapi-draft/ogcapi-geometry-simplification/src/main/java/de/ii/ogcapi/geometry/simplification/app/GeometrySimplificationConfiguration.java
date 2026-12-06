@@ -50,7 +50,7 @@ public interface GeometrySimplificationConfiguration extends ExtensionConfigurat
    *     einem projizierten Koordinatenreferenzsystem in Metern werden Koordinaten erst ab Zoomstufe
    *     18 gerundet (1 Nachkommastelle).
    * @default false
-   * @since v5.0
+   * @since v4.10
    */
   @Nullable
   Boolean getZoomLevelPrecision();

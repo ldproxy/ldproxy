@@ -151,7 +151,7 @@ class ApiOperationResponsesSpec extends Specification {
         OgcApiDataV2 apiData = new ImmutableOgcApiDataV2.Builder().id('buildings').build()
         def schema = new io.swagger.v3.oas.models.media.StringSchema().title('name')
         schema.setDescription('the name of the building')
-        OgcApiQueryParameter param = Stub()
+        OgcApiQueryParameter param = Spy()
         param.getName() >> 'name'
         param.getDescription() >> 'name: the name of the building'
         param.getSchema(apiData, Optional.empty()) >> schema
