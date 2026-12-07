@@ -11,6 +11,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.ii.ogcapi.collections.queryables.domain.QueryablesConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
+import de.ii.ogcapi.features.core.domain.UnknownProperties;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.QueryParameterSet;
@@ -333,8 +334,8 @@ public class StoredQueryValidator implements StoredQueryVisitor<List<String>> {
     if (!invalidProperties.isEmpty()) {
       errors.add(
           String.format(
-              "The filter of a query for collection '%s' uses unknown or forbidden properties: %s.",
-              collectionId, String.join(", ", invalidProperties)));
+              "The filter of a query for collection '%s' uses unknown or forbidden properties: %s",
+              collectionId, UnknownProperties.message(invalidProperties, queryables.keySet())));
     }
 
     Map<String, String> propertyTypes =

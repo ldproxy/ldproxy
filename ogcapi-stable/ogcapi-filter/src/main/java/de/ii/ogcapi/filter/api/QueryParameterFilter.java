@@ -14,6 +14,7 @@ import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.ItemTypeSpecificConformanceClass;
+import de.ii.ogcapi.features.core.domain.UnknownProperties;
 import de.ii.ogcapi.filter.app.FilterBuildingBlock;
 import de.ii.ogcapi.filter.domain.FilterConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
@@ -355,11 +356,13 @@ public class QueryParameterFilter extends OgcApiQueryParameterBase
       throw new IllegalArgumentException(
           includeCollectionInMessage
               ? String.format(
-                  "The parameter '%s' is invalid. Unknown or forbidden properties used for collection '%s': %s.",
-                  getName(), collectionData.getId(), String.join(", ", invalidProperties))
+                  "The parameter '%s' is invalid. Unknown or forbidden properties used for collection '%s': %s",
+                  getName(),
+                  collectionData.getId(),
+                  UnknownProperties.message(invalidProperties, queryables.keySet()))
               : String.format(
-                  "The parameter '%s' is invalid. Unknown or forbidden properties used: %s.",
-                  getName(), String.join(", ", invalidProperties)));
+                  "The parameter '%s' is invalid. Unknown or forbidden properties used: %s",
+                  getName(), UnknownProperties.message(invalidProperties, queryables.keySet())));
     }
 
     // will throw an error, if there is a type mismatch
