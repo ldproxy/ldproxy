@@ -9,6 +9,7 @@ package de.ii.ogcapi.geometry.simplification.app;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.foundation.domain.ConformanceClass;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
@@ -29,10 +30,14 @@ import io.swagger.v3.oas.models.media.Schema;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import javax.measure.IncommensurableException;
+import javax.measure.UnconvertibleException;
+import javax.measure.Unit;
 import org.osgeo.proj.Units;
 
 /**
@@ -50,6 +55,10 @@ import org.osgeo.proj.Units;
 @AutoBind
 public class QueryParameterZoomLevelFeatures extends OgcApiQueryParameterBase
     implements FeatureQueryParameter, TypedQueryParameter<Double>, ConformanceClass {
+
+  private static final double SCALE_DENOMINATOR_LEVEL_0 = 559_082_264.028_717;
+  private static final double SEMI_MAJOR_AXIS_WGS84 = 6_378_137.0;
+  static final double METRES_PER_DEGREE = Math.PI / 180 * SEMI_MAJOR_AXIS_WGS84;
 
   private final SchemaValidator schemaValidator;
   private final CrsInfo crsInfo;
@@ -103,41 +112,133 @@ public class QueryParameterZoomLevelFeatures extends OgcApiQueryParameterBase
         .getValue(this)
         .ifPresent(
             level -> {
-              double maxAllowableOffset = 559_082_264.028_717 / 4096 / Math.pow(2, level);
               EpsgCrs crs =
                   parameters.getTypedValues().containsKey("crs")
                       ? (EpsgCrs) parameters.getTypedValues().get("crs")
                       : OgcCrs.CRS84;
-              if (Units.DEGREE.equals(crsInfo.getUnit(crs))) {
-                maxAllowableOffset /= 111_319.5;
-              }
-              queryBuilder.maxAllowableOffset(maxAllowableOffset);
+              double pixel = pixelSize(level);
 
+              // the coordinates are rounded to the configured precision and, if enabled, to the
+              // precision of the zoom level, whichever is coarser
+              Map<String, Integer> configured =
+                  collectionData
+                      .getExtension(FeaturesCoreConfiguration.class)
+                      .map(FeaturesCoreConfiguration::getCoordinatePrecision)
+                      .orElse(Map.of());
+              List<Integer> precision =
+                  configured.isEmpty() ? List.of() : crsInfo.getPrecisionList(crs, configured);
+              List<Integer> wgs84Precision =
+                  configured.isEmpty()
+                      ? List.of()
+                      : crsInfo.getPrecisionList(OgcCrs.CRS84h, configured);
               if (collectionData
                   .getExtension(GeometrySimplificationConfiguration.class)
                   .filter(GeometrySimplificationConfiguration::usesZoomLevelPrecision)
                   .isPresent()) {
-                // the tolerance in meters and in degrees
-                double tolerance = 559_082_264.028_717 / 4096 / Math.pow(2, level);
-                queryBuilder.geometryPrecision(crsInfo.getPrecisionList(crs, precision(tolerance)));
-                queryBuilder.wgs84GeometryPrecision(
-                    crsInfo.getPrecisionList(OgcCrs.CRS84h, precision(tolerance)));
+                Map<String, Integer> zoomLevelPrecision = precision(pixel / 4);
+                List<Integer> zoomLevel = crsInfo.getPrecisionList(crs, zoomLevelPrecision);
+                List<Integer> wgs84ZoomLevel =
+                    crsInfo.getPrecisionList(OgcCrs.CRS84h, zoomLevelPrecision);
+                queryBuilder.geometryPrecision(zoomLevel);
+                queryBuilder.wgs84GeometryPrecision(wgs84ZoomLevel);
+                precision = coarser(zoomLevel, precision);
+                wgs84Precision = coarser(wgs84ZoomLevel, wgs84Precision);
               }
 
+              // simplification and rounding together stay within one pixel; the rounding of the
+              // geometry in WGS 84, if there is one, is included
+              double roundingError =
+                  Math.max(
+                      roundingError(precision, metresPerUnit(crsInfo.getAxisUnits(crs))),
+                      roundingError(
+                          wgs84Precision, metresPerUnit(crsInfo.getAxisUnits(OgcCrs.CRS84h))));
+              double tolerance =
+                  Math.max(0.0, Math.min(defaultTolerance(level), pixel - roundingError));
+              double maxAllowableOffset = tolerance / metresPerUnit(crsInfo.getUnit(crs));
+              queryBuilder.maxAllowableOffset(maxAllowableOffset);
+
               if (LOGGER.isTraceEnabled()) {
-                LOGGER.trace("Zoom level: {}; epsilon: {}", level, maxAllowableOffset);
+                LOGGER.trace(
+                    "Zoom level: {}; epsilon: {}; rounding error: {} m",
+                    level,
+                    maxAllowableOffset,
+                    roundingError);
               }
             });
   }
 
-  // the decimal places per unit, so that rounding stays below the tolerance; 0 for no rounding
-  static Map<String, Integer> precision(double toleranceInMeters) {
-    return Map.of(
-        "metre", decimals(toleranceInMeters), "degree", decimals(toleranceInMeters / 111_319.5));
+  // one standardized pixel (0.28 mm) at the scale of the zoom level in WebMercatorQuad, in metres
+  static double pixelSize(double level) {
+    return SCALE_DENOMINATOR_LEVEL_0 * 0.000_28 / Math.pow(2, level);
   }
 
-  static int decimals(double tolerance) {
-    return Math.max(0, (int) Math.ceil(-Math.log10(tolerance)));
+  // the tolerance of the simplification without rounding, in metres (7/8 of a pixel)
+  static double defaultTolerance(double level) {
+    return 0.875 * pixelSize(level);
+  }
+
+  // the decimal places per unit, so that rounding moves a position by at most the given distance
+  // in metres; 0 for no rounding
+  static Map<String, Integer> precision(double maxRoundingErrorInMeters) {
+    return Map.of(
+        "metre",
+        decimals(maxRoundingErrorInMeters, 1.0),
+        "degree",
+        decimals(maxRoundingErrorInMeters, METRES_PER_DEGREE));
+  }
+
+  // rounding to d decimal places moves a position by up to 0.5 * 10^-d units on each axis
+  static int decimals(double maxRoundingErrorInMeters, double metresPerUnit) {
+    return Math.max(
+        0,
+        (int) Math.ceil(Math.log10(0.5 * Math.sqrt(2) * metresPerUnit / maxRoundingErrorInMeters)));
+  }
+
+  // the largest horizontal distance in metres by which rounding moves a position
+  static double roundingError(List<Integer> precision, List<Double> metresPerUnit) {
+    double sum = 0.0;
+    for (int i = 0; i < Math.min(2, Math.min(precision.size(), metresPerUnit.size())); i++) {
+      if (precision.get(i) > 0) {
+        double error = 0.5 * Math.pow(10, -precision.get(i)) * metresPerUnit.get(i);
+        sum += error * error;
+      }
+    }
+    return Math.sqrt(sum);
+  }
+
+  private static List<Double> metresPerUnit(List<Unit<?>> axisUnits) {
+    return axisUnits.stream().map(QueryParameterZoomLevelFeatures::metresPerUnit).toList();
+  }
+
+  // the length of a unit in metres; for an angle on the equator of the WGS 84 ellipsoid
+  private static double metresPerUnit(Unit<?> unit) {
+    try {
+      if (unit.isCompatible(Units.METRE)) {
+        return unit.getConverterToAny(Units.METRE).convert(1.0);
+      }
+      if (unit.isCompatible(Units.RADIAN)) {
+        return unit.getConverterToAny(Units.RADIAN).convert(1.0) * SEMI_MAJOR_AXIS_WGS84;
+      }
+    } catch (IncommensurableException | UnconvertibleException e) {
+      // fall through
+    }
+    if (LOGGER.isWarnEnabled()) {
+      LOGGER.warn(
+          "Unit '{}' is neither a length nor an angle, the zoom level tolerance assumes metres.",
+          unit);
+    }
+    return 1.0;
+  }
+
+  // per axis the smaller number of decimal places; 0 means that the coordinates are not rounded
+  static List<Integer> coarser(List<Integer> precision, List<Integer> other) {
+    List<Integer> coarser = new ArrayList<>();
+    for (int i = 0; i < Math.max(precision.size(), other.size()); i++) {
+      int a = i < precision.size() ? precision.get(i) : 0;
+      int b = i < other.size() ? other.get(i) : 0;
+      coarser.add(a == 0 ? b : b == 0 ? a : Math.min(a, b));
+    }
+    return coarser;
   }
 
   @Override

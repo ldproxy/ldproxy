@@ -36,19 +36,19 @@ public interface GeometrySimplificationConfiguration extends ExtensionConfigurat
 
   /**
    * @langEn If `true`, the coordinates of geometries simplified with the query parameter
-   *     `zoom-level` have only as many decimal places as the zoom level needs: the number of
-   *     decimal places is derived from the simplification tolerance, so that the rounding stays
-   *     below it (e.g. 4 decimal places in degrees at zoom level 12, 5 at zoom level 15). A coarser
-   *     `coordinatePrecision` of the building block `FEATURES_CORE` still applies. In a projected
-   *     coordinate reference system in meters, coordinates are only rounded from zoom level 18 on
-   *     (1 decimal place).
+   *     `zoom-level` have only as many decimal places as the zoom level needs: rounding moves a
+   *     position by at most a quarter pixel (0.28 mm at the scale of the zoom level) and the
+   *     simplification uses the rest of the pixel (e.g. 4 decimal places in degrees at zoom level
+   *     12, 5 at zoom levels 13 to 15). A coarser `coordinatePrecision` of the building block
+   *     `FEATURES_CORE` still applies. In a projected coordinate reference system in meters,
+   *     coordinates are only rounded from zoom level 16 on (1 decimal place).
    * @langDe Bei `true` haben die Koordinaten von Geometrien, die mit dem Query-Parameter
    *     `zoom-level` vereinfacht werden, nur so viele Nachkommastellen, wie die Zoomstufe braucht:
-   *     Die Anzahl der Nachkommastellen ergibt sich aus der Toleranz der Vereinfachung, so dass die
-   *     Rundung darunter bleibt (z.B. 4 Nachkommastellen in Grad bei Zoomstufe 12, 5 bei Zoomstufe
-   *     15). Eine gröbere `coordinatePrecision` des Bausteins `FEATURES_CORE` gilt weiterhin. In
-   *     einem projizierten Koordinatenreferenzsystem in Metern werden Koordinaten erst ab Zoomstufe
-   *     18 gerundet (1 Nachkommastelle).
+   *     Die Rundung verschiebt eine Position um höchstens ein Viertel Pixel (0,28 mm im Maßstab der
+   *     Zoomstufe), die Vereinfachung nutzt den Rest des Pixels (z.B. 4 Nachkommastellen in Grad
+   *     bei Zoomstufe 12, 5 bei den Zoomstufen 13 bis 15). Eine gröbere `coordinatePrecision` des
+   *     Bausteins `FEATURES_CORE` gilt weiterhin. In einem projizierten Koordinatenreferenzsystem
+   *     in Metern werden Koordinaten erst ab Zoomstufe 16 gerundet (1 Nachkommastelle).
    * @default false
    * @since v4.10
    */
