@@ -9,4 +9,9 @@ dependencies {
     provided 'de.interactive_instruments:xtraplatform-tiles'
     provided 'de.interactive_instruments:ogcapi-features-core'
     provided 'de.interactive_instruments:ogcapi-tiles'
+
+    testProvided 'de.interactive_instruments:xtraplatform-cache'
+    testProvided 'de.interactive_instruments:xtraplatform-cql'
+    testProvided 'de.interactive_instruments:xtraplatform-crs'
+    testProvided 'de.interactive_instruments:xtraplatform-geometries'
 }
