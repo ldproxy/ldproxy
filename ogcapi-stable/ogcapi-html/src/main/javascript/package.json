@@ -25,7 +25,7 @@
     "date-fns": "2.30.0",
     "i18next": "25.10.10",
     "jquery": "3.8.0",
-    "maplibre-gl": "6.20.0",
+    "maplibre-gl": "6.21.0",
     "moment": "2.31.0",
     "popper.js": "1.16.1",
     "qs": "6.17.1",
