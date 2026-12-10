@@ -17,7 +17,9 @@ import org.immutables.value.Value;
  * Definition of a named result set in a query. An empty definition declares a result set that
  * consists of the ids of the features selected by the query. If {@code values} is set, the result
  * set consists of the ids referenced by that property of the selected features (projected result
- * set). Both are consumed with {@code inResultSet}.
+ * set). Both are consumed with {@code inResultSet}; a set of the selected features can also be
+ * consumed with {@code inResultSetByGeometry}, which selects features by the geometries of its
+ * members.
  *
  * <p>If {@code key} is set, the result set consists of composite keys: one member per key part,
  * mapping the name of the part to the property of this feature type that holds it. Such a set is
