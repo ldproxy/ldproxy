@@ -9,6 +9,8 @@ package de.ii.ogcapi.features.core.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import de.ii.xtraplatform.jsonschema.domain.JsonSchema;
 import de.ii.xtraplatform.jsonschema.domain.JsonSchemaArray;
@@ -18,6 +20,7 @@ import de.ii.xtraplatform.jsonschema.domain.JsonSchemaNumber;
 import de.ii.xtraplatform.jsonschema.domain.JsonSchemaObject;
 import de.ii.xtraplatform.jsonschema.domain.JsonSchemaString;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.immutables.value.Value;
@@ -36,6 +39,7 @@ public abstract class SchemaProperty {
   private static final String DATE = "Date";
   private static final String URI = "URI";
   private static final String OBJECT = "Object";
+  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   public static SchemaProperty of(String name, JsonSchema schema, SchemaType schemaType) {
     ImmutableSchemaProperty.Builder builder = ImmutableSchemaProperty.builder().id(name);
@@ -45,10 +49,11 @@ public abstract class SchemaProperty {
         .getDefault_()
         .ifPresent(
             v -> {
+              builder.hasDefault(true);
               if (v instanceof List) {
-                ((List<?>) v).forEach(item -> builder.addDefaultValues(item.toString()));
+                ((List<?>) v).forEach(item -> builder.addDefaultValues(asText(item)));
               } else {
-                builder.defaultValue(v.toString());
+                builder.defaultValue(asText(v));
               }
             });
 
@@ -95,6 +100,18 @@ public abstract class SchemaProperty {
       builder.type(STRING);
     }
     return builder.inSchemaType(schemaType).build();
+  }
+
+  // a scalar as it is, an object or array as JSON, which is also how a parameter value accepts it
+  private static String asText(Object value) {
+    if (value instanceof Map || value instanceof List) {
+      try {
+        return MAPPER.writeValueAsString(value);
+      } catch (JsonProcessingException e) {
+        return value.toString();
+      }
+    }
+    return value.toString();
   }
 
   public abstract String getId();
@@ -258,4 +275,34 @@ public abstract class SchemaProperty {
   public abstract Optional<String> getDefaultValue();
 
   public abstract List<String> getDefaultValues();
+
+  /** Whether the schema has a default value, which may also be an empty array. */
+  @Value.Default
+  public boolean hasDefault() {
+    return false;
+  }
+
+  /**
+   * The pattern of a form field. The field of an array takes a comma-separated list, so the pattern
+   * of the items is repeated; an item pattern that is not anchored at both ends cannot be repeated
+   * and is left out.
+   */
+  @JsonIgnore
+  @Value.Derived
+  public Optional<String> getFormPattern() {
+    if (!isArray()) {
+      return getPattern();
+    }
+    return getPattern()
+        .filter(p -> p.length() > 2 && p.startsWith("^") && p.endsWith("$") && !p.endsWith("\\$"))
+        .map(p -> p.substring(1, p.length() - 1))
+        .map(item -> String.format("(?:%1$s)(?:\\s*,\\s*(?:%1$s))*", item));
+  }
+
+  /** The value of a form field: the default, for an array the default items separated by commas. */
+  @JsonIgnore
+  @Value.Derived
+  public String getFormValue() {
+    return isArray() ? String.join(",", getDefaultValues()) : getDefaultValue().orElse("");
+  }
 }

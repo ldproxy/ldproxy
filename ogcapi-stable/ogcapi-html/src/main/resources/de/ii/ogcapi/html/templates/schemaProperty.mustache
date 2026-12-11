@@ -12,39 +12,44 @@
       </div>
       <div class="col-md-10">
         {{#hasValues}}
-          <select class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" {{#isArray}}size="3" multiple{{/isArray}} required>
+          <select class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" {{#isArray}}size="3" multiple{{/isArray}} {{^hasDefault}}required{{/hasDefault}}>
             {{#valuesAsOptions}}
               {{{.}}}
             {{/valuesAsOptions}}
           </select>
         {{/hasValues}}
         {{^hasValues}}
+          {{#isArray}}
+            <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" {{#formPattern}}pattern="{{.}}" {{/formPattern}}value="{{formValue}}" {{^hasDefault}}required{{/hasDefault}}/>
+          {{/isArray}}
+          {{^isArray}}
           {{#isInteger}}
-            <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="number" step="1" {{#minimum}}min="{{.}}" {{/minimum}}{{#maximum}}max="{{.}}" {{/maximum}}value="{{defaultValue}}" required/>
+            <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="number" step="1" {{#minimum}}min="{{.}}" {{/minimum}}{{#maximum}}max="{{.}}" {{/maximum}}value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
           {{/isInteger}}
           {{^isInteger}}
             {{#isNumber}}
-              <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="number" step="any" {{#minimum}}min="{{.}}" {{/minimum}}{{#maximum}}max="{{.}}" {{/maximum}}value="{{defaultValue}}" required/>
+              <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="number" step="any" {{#minimum}}min="{{.}}" {{/minimum}}{{#maximum}}max="{{.}}" {{/maximum}}value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
             {{/isNumber}}
             {{^isNumber}}
               {{#isUri}}
-                <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="url" value="{{defaultValue}}" required/>
+                <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="url" value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
               {{/isUri}}
               {{^isUri}}
                 {{#isDate}}
-                  <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" pattern="^\d{4}-\d{2}-\d{2}$" value="{{defaultValue}}" required/>
+                  <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" pattern="^\d{4}-\d{2}-\d{2}$" value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
                 {{/isDate}}
                 {{^isDate}}
                   {{#isTimestamp}}
-                    <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" pattern="^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$" value="{{defaultValue}}" required/>
+                    <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" pattern="^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$" value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
                   {{/isTimestamp}}
                   {{^isTimestamp}}
-                    <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" {{#minLength}}minlength="{{.}}" {{/minLength}}{{#maxLength}}maxlength="{{.}}" {{/maxLength}}{{#pattern}}pattern="{{.}}" {{/pattern}}value="{{defaultValue}}" required/>
+                    <input class="form-control" id="{{objectId}}__{{id}}" name="{{objectId}}__{{id}}" type="text" {{#minLength}}minlength="{{.}}" {{/minLength}}{{#maxLength}}maxlength="{{.}}" {{/maxLength}}{{#pattern}}pattern="{{.}}" {{/pattern}}value="{{defaultValue}}" {{^hasDefault}}required{{/hasDefault}}/>
                   {{/isTimestamp}}
                 {{/isDate}}
               {{/isUri}}
             {{/isNumber}}
           {{/isInteger}}
+          {{/isArray}}
         {{/hasValues}}
       </div>
     </div>
