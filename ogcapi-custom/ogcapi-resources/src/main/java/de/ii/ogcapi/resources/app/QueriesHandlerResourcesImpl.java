@@ -10,6 +10,7 @@ package de.ii.ogcapi.resources.app;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.collect.ImmutableMap;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ByteRanges;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FormatExtension;
 import de.ii.ogcapi.foundation.domain.HeaderCaching;
@@ -19,6 +20,7 @@ import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.QueryHandler;
 import de.ii.ogcapi.foundation.domain.QueryInput;
+import de.ii.ogcapi.foundation.domain.StoredContent;
 import de.ii.ogcapi.html.domain.HtmlConfiguration;
 import de.ii.ogcapi.resources.domain.QueriesHandlerResources;
 import de.ii.ogcapi.resources.domain.QueriesHandlerResources.QueryInputResource;
@@ -128,7 +130,7 @@ public class QueriesHandlerResourcesImpl extends AbstractVolatileComposed
 
       Blob blob = resourceBlob.get();
       Date lastModified = LastModified.from(blob.lastModified());
-      EntityTag eTag = blob.eTag();
+      EntityTag eTag = entityTag(resourcePath, blob);
       Response.ResponseBuilder response = evaluatePreconditions(requestContext, lastModified, eTag);
 
       if (Objects.nonNull(response)) return response.build();
@@ -176,7 +178,7 @@ public class QueriesHandlerResourcesImpl extends AbstractVolatileComposed
 
         Blob blob = resourceBlob.get();
         lastModified = LastModified.from(blob.lastModified());
-        eTag = blob.eTag();
+        eTag = entityTag(resourcePath, blob);
       }
 
       Response.ResponseBuilder response = evaluatePreconditions(requestContext, lastModified, eTag);
@@ -305,6 +307,13 @@ public class QueriesHandlerResourcesImpl extends AbstractVolatileComposed
       }
 
       Blob blob = resourceBlob.get();
+      if (format.sendsResourceAsStored()) {
+        Optional<StoredContent> stored = StoredContent.of(resourcesStore, resourcePath);
+        if (stored.isPresent()) {
+          return storedResourceResponse(queryInput, requestContext, resourceId, blob, stored.get());
+        }
+      }
+
       Date lastModified = LastModified.from(blob.lastModified());
       EntityTag eTag = blob.eTag();
       Response.ResponseBuilder response = evaluatePreconditions(requestContext, lastModified, eTag);
@@ -324,6 +333,44 @@ public class QueriesHandlerResourcesImpl extends AbstractVolatileComposed
     } catch (IOException e) {
       throw new ServerErrorException("resource could not be read: " + resourceId, 500);
     }
+  }
+
+  // the resource is read only when it is sent, and a client can fetch a part of it, e.g. to resume
+  // an interrupted download
+  private Response storedResourceResponse(
+      QueryInputResource queryInput,
+      ApiRequestContext requestContext,
+      String resourceId,
+      Blob blob,
+      StoredContent stored) {
+    EntityTag eTag = stored.getEntityTag();
+    Response.ResponseBuilder response =
+        evaluatePreconditions(
+            requestContext, stored.getLastModified().map(Date::from).orElse(null), eTag);
+    if (Objects.nonNull(response)) {
+      return response.build();
+    }
+
+    return ByteRanges.response(
+        requestContext,
+        stored,
+        prepareSuccessResponse(
+                requestContext,
+                null,
+                HeaderCaching.of(
+                    stored.getLastModified().map(Date::from).orElse(null), eTag, queryInput),
+                null,
+                HeaderContentDisposition.of(resourceId),
+                i18n.getLanguages())
+            .type(blob.contentType()));
+  }
+
+  // the entity tag of a stored resource, the same for reading and changing it; derived from its
+  // path, size and time, so the resource is not read for it
+  private EntityTag entityTag(Path resourcePath, Blob blob) throws IOException {
+    return StoredContent.of(resourcesStore, resourcePath)
+        .map(StoredContent::getEntityTag)
+        .orElseGet(blob::eTag);
   }
 
   private static void checkHeader(

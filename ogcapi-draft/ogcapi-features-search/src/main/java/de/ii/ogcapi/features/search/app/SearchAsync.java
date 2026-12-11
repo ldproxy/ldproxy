@@ -14,10 +14,12 @@ import de.ii.ogcapi.features.search.domain.SearchConfiguration;
 import de.ii.ogcapi.features.search.domain.SearchJob;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.HeaderPrefer;
+import de.ii.ogcapi.foundation.domain.StoredContent;
 import de.ii.xtralink.jobs.Identifiers;
 import de.ii.xtralink.jobs.Job;
 import de.ii.xtraplatform.blobs.domain.ResourceStore;
 import de.ii.xtraplatform.xtralink.domain.Jobs;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -160,10 +162,23 @@ final class SearchAsync {
           }
         };
 
-    return Optional.of(
+    Response.ResponseBuilder response =
         Response.ok(streamingOutput)
             .type(requestContext.getMediaType().type())
-            .header("Preference-Applied", preferenceApplied)
-            .build());
+            .header("Preference-Applied", preferenceApplied);
+    // the length, but no byte ranges: the stored copy is deleted once it was sent
+    storedSize(resultStore, path)
+        .ifPresent(size -> response.header(HttpHeaders.CONTENT_LENGTH, size));
+
+    return Optional.of(response.build());
+  }
+
+  private static Optional<Long> storedSize(ResourceStore resultStore, Path path) {
+    try {
+      return StoredContent.of(resultStore, path).map(StoredContent::getSize);
+    } catch (IOException e) {
+      // the response is streamed without its length
+      return Optional.empty();
+    }
   }
 }

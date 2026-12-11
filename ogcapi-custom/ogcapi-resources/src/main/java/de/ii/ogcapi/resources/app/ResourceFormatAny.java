@@ -68,6 +68,11 @@ public class ResourceFormatAny implements ResourceFormatExtension {
   }
 
   @Override
+  public boolean sendsResourceAsStored() {
+    return true;
+  }
+
+  @Override
   public Response putResource(
       byte[] resource, String resourceId, OgcApiDataV2 apiData, ApiRequestContext requestContext) {
 

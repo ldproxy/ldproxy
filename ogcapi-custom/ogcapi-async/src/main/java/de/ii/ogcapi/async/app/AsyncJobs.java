@@ -8,6 +8,7 @@
 package de.ii.ogcapi.async.app;
 
 import de.ii.ogcapi.common.domain.async.OgcApiJobStatus;
+import de.ii.ogcapi.foundation.domain.StoredContent;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.StreamingOutput;
 import java.util.Map;
@@ -52,5 +53,8 @@ public interface AsyncJobs {
 
     /** The file extension of the document, for the name of a download. */
     Optional<String> getFileExtension();
+
+    /** The stored document, for a successful job: sent with its length and in parts. */
+    Optional<StoredContent> getStoredContent();
   }
 }

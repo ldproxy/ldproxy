@@ -35,7 +35,10 @@ import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.core.MediaType
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
+import de.ii.ogcapi.foundation.domain.StoredContent
 import spock.lang.Specification
+
+import java.time.Instant
 
 class AsyncJobsImplSpec extends Specification {
 
@@ -57,6 +60,8 @@ class AsyncJobsImplSpec extends Specification {
         ResourceStore store = Stub()
         store.has(_ as Path) >> { Path p -> files.containsKey(p) }
         store.content(_ as Path) >> { Path p -> Optional.ofNullable(files[p]).map { new ByteArrayInputStream(it) } }
+        store.size(_ as Path) >> { Path p -> files.containsKey(p) ? (long) files[p].length : -1L }
+        store.lastModified(_ as Path) >> { Path p -> files.containsKey(p) ? 1_781_165_928_919L : -1L }
         ResourceStore root = Stub()
         root.with(*_) >> { args -> storeScope = args.flatten(); store }
 
@@ -257,6 +262,24 @@ class AsyncJobsImplSpec extends Specification {
         document.fileExtension == Optional.of("json")
         content(document) == '{"type":"FeatureCollection"}'
         storeScope == [Jobs.RESOURCE_TYPE, "feature-query"]
+    }
+
+    def "a stored result document has its size and time, and a part of it can be read"() {
+        given:
+        stored["job-1"] = job(Status.SUCCESSFUL, asyncContext(EntityType.OGC_API_FEATURES),
+                outputs(JobResultFile.of(RESULT, "application/geo+json")))
+        files[Path.of(RESULT)] = '{"type":"FeatureCollection"}'.getBytes(StandardCharsets.UTF_8)
+
+        when:
+        AsyncJobs.ResultDocument document = asyncJobs.getResultDocument("job-1").orElseThrow()
+        StoredContent stored = document.storedContent.orElseThrow()
+        def out = new ByteArrayOutputStream()
+        stored.part(9, 17).write(out)
+
+        then:
+        stored.size == 28L
+        stored.lastModified == Optional.of(Instant.ofEpochMilli(1_781_165_928_919L))
+        out.toString(StandardCharsets.UTF_8) == 'FeatureCollection'
     }
 
     def "a result document that is no longer in the store is not found"() {

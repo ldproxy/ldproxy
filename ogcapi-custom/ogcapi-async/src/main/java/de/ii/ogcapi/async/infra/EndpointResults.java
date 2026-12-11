@@ -17,8 +17,10 @@ import de.ii.ogcapi.async.domain.ImmutableQueryInputResults;
 import de.ii.ogcapi.async.domain.JobQueriesHandler;
 import de.ii.ogcapi.common.domain.async.JobResultsFormatExtension;
 import de.ii.ogcapi.foundation.domain.ApiEndpointDefinition;
+import de.ii.ogcapi.foundation.domain.ApiHeader;
 import de.ii.ogcapi.foundation.domain.ApiOperation;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ByteRanges;
 import de.ii.ogcapi.foundation.domain.Endpoint;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
@@ -111,13 +113,14 @@ public class EndpointResults extends Endpoint {
 
       ImmutableOgcApiResourceAuxiliary.Builder resourceBuilder =
           new ImmutableOgcApiResourceAuxiliary.Builder().path(path).pathParameters(pathParameters);
+      List<ApiHeader> headers = getHeaders(extensionRegistry, apiData, path, method);
 
       ApiOperation.getResource(
               apiData,
               path,
               false,
               queryParameters,
-              ImmutableList.of(),
+              headers,
               getResponseContent(apiData),
               operationSummary,
               operationDescription,
@@ -134,6 +137,8 @@ public class EndpointResults extends Endpoint {
                       .from(operation)
                       .addErrorStatusCodes(STATUS_UNPROCESSABLE_ENTITY)
                       .build())
+          // a stored result document can be fetched in parts
+          .map(operation -> ByteRanges.withRanges(operation, headers))
           .ifPresent(operation -> resourceBuilder.putOperations(method.name(), operation));
       definitionBuilder.putResources(path, resourceBuilder.build());
     }
