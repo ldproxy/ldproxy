@@ -23,6 +23,16 @@ public interface ResourceFormatExtension extends FormatExtension {
   Object getResourceEntity(
       byte[] resource, String resourceId, OgcApiDataV2 apiData, ApiRequestContext requestContext);
 
+  /**
+   * Whether the format sends a resource as it is stored. Such a resource is not read into memory,
+   * it is sent with its length, and a client can fetch a part of it.
+   *
+   * @return whether `getResourceEntity` returns the stored resource unchanged
+   */
+  default boolean sendsResourceAsStored() {
+    return false;
+  }
+
   Response putResource(
       byte[] resource, String resourceId, OgcApiDataV2 apiData, ApiRequestContext requestContext);
 

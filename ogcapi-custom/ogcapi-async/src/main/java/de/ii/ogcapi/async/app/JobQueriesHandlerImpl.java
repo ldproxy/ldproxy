@@ -26,6 +26,7 @@ import de.ii.ogcapi.common.domain.async.OgcApiJobStatus.EntityType;
 import de.ii.ogcapi.common.domain.async.OgcApiJobStatusInfo;
 import de.ii.ogcapi.common.domain.async.StatusInfoLinksGenerator;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ByteRanges;
 import de.ii.ogcapi.foundation.domain.HeaderCaching;
 import de.ii.ogcapi.foundation.domain.HeaderContentDisposition;
 import de.ii.ogcapi.foundation.domain.I18n;
@@ -34,6 +35,7 @@ import de.ii.ogcapi.foundation.domain.Link;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.QueryHandler;
 import de.ii.ogcapi.foundation.domain.QueryInput;
+import de.ii.ogcapi.foundation.domain.StoredContent;
 import de.ii.ogcapi.foundation.domain.TypedClientErrorException;
 import de.ii.ogcapi.html.domain.HtmlConfiguration;
 import de.ii.xtralink.jobs.Identifiers.Status;
@@ -46,6 +48,7 @@ import jakarta.ws.rs.core.EntityTag;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.text.MessageFormat;
+import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -363,12 +366,50 @@ public class JobQueriesHandlerImpl implements JobQueriesHandler {
       QueryInput queryInput,
       String jobId,
       ResultDocument resultDocument) {
-    // A result document is stored in one media type, its only representation; as a resource at
-    // /resources/{resourceId}, it is returned whatever the client accepts.
+    if (resultDocument.getStatus() == Response.Status.OK.getStatusCode()
+        && resultDocument.getStoredContent().isPresent()) {
+      StoredContent stored = resultDocument.getStoredContent().get();
+      Response.ResponseBuilder notModified =
+          evaluatePreconditions(
+              requestContext,
+              stored.getLastModified().map(Date::from).orElse(null),
+              stored.getEntityTag());
+      if (Objects.nonNull(notModified)) {
+        return notModified.build();
+      }
+      // a client can fetch a part of the document, e.g. to resume an interrupted download
+      return ByteRanges.response(
+          requestContext,
+          stored,
+          resultDocumentResponseBuilder(
+              requestContext,
+              queryInput,
+              jobId,
+              resultDocument,
+              stored.getLastModified(),
+              stored.getEntityTag()));
+    }
+
+    return resultDocumentResponseBuilder(
+            requestContext, queryInput, jobId, resultDocument, Optional.empty(), null)
+        .status(resultDocument.getStatus())
+        .entity(resultDocument.getContent())
+        .build();
+  }
+
+  // A result document is stored in one media type, its only representation; as a resource at
+  // /resources/{resourceId}, it is returned whatever the client accepts.
+  private Response.ResponseBuilder resultDocumentResponseBuilder(
+      ApiRequestContext requestContext,
+      QueryInput queryInput,
+      String jobId,
+      ResultDocument resultDocument,
+      Optional<Instant> lastModified,
+      EntityTag etag) {
     return prepareSuccessResponse(
             requestContext,
             null,
-            HeaderCaching.of(null, null, queryInput),
+            HeaderCaching.of(lastModified.map(Date::from).orElse(null), etag, queryInput),
             null,
             HeaderContentDisposition.of(
                 resultDocument
@@ -376,10 +417,7 @@ public class JobQueriesHandlerImpl implements JobQueriesHandler {
                     .map(extension -> jobId + "." + extension)
                     .orElse(jobId)),
             i18n.getLanguages())
-        .status(resultDocument.getStatus())
-        .type(resultDocument.getMediaType())
-        .entity(resultDocument.getContent())
-        .build();
+        .type(resultDocument.getMediaType());
   }
 
   private OgcApiJobStatus requireJob(String jobId, ApiRequestContext requestContext) {

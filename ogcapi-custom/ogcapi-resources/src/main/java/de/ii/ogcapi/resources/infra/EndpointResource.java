@@ -13,12 +13,15 @@ import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.collect.ImmutableList;
 import de.ii.ogcapi.foundation.domain.ApiEndpointDefinition;
 import de.ii.ogcapi.foundation.domain.ApiExtensionHealth;
+import de.ii.ogcapi.foundation.domain.ApiHeader;
 import de.ii.ogcapi.foundation.domain.ApiOperation;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ByteRanges;
 import de.ii.ogcapi.foundation.domain.Endpoint;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FormatExtension;
+import de.ii.ogcapi.foundation.domain.HttpMethods;
 import de.ii.ogcapi.foundation.domain.ImmutableApiEndpointDefinition;
 import de.ii.ogcapi.foundation.domain.ImmutableApiOperation;
 import de.ii.ogcapi.foundation.domain.ImmutableApiOperationLink;
@@ -117,12 +120,13 @@ public class EndpointResource extends Endpoint implements ApiExtensionHealth {
                   + "available resources can be retrieved at `/resources`.");
       ImmutableOgcApiResourceAuxiliary.Builder resourceBuilder =
           new ImmutableOgcApiResourceAuxiliary.Builder().path(path).pathParameters(pathParameters);
+      List<ApiHeader> headers = getHeaders(extensionRegistry, apiData, path, HttpMethods.GET);
       ApiOperation.getResource(
               apiData,
               path,
               false,
               queryParameters,
-              ImmutableList.of(),
+              headers,
               getResponseContent(apiData),
               operationSummary,
               operationDescription,
@@ -145,6 +149,8 @@ public class EndpointResource extends Endpoint implements ApiExtensionHealth {
                                   "Uses the id of the first resource in the response. A link selects a single value, it does not iterate over the list.")
                               .build())
                       .build())
+          // a stored resource can be fetched in parts
+          .map(operation -> ByteRanges.withRanges(operation, headers))
           .ifPresent(operation -> resourceBuilder.putOperations("GET", operation));
       definitionBuilder.putResources(path, resourceBuilder.build());
     }
