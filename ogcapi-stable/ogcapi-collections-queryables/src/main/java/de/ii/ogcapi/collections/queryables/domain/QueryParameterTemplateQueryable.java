@@ -7,12 +7,12 @@
  */
 package de.ii.ogcapi.collections.queryables.domain;
 
-import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
+import de.ii.ogcapi.foundation.domain.ListParameterValues;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameterBase;
@@ -48,8 +48,6 @@ import org.immutables.value.Value;
 @Value.Immutable
 public abstract class QueryParameterTemplateQueryable extends OgcApiQueryParameterBase
     implements FeatureQueryParameter, TypedQueryParameter<Cql2Expression> {
-
-  private static final Splitter ARRAY_SPLITTER = Splitter.on(',').trimResults();
 
   public abstract String getApiId();
 
@@ -163,6 +161,60 @@ public abstract class QueryParameterTemplateQueryable extends OgcApiQueryParamet
     return schema;
   }
 
+  /**
+   * Like the default, but if the value is a list of values that are each valid, the message says
+   * that the parameter takes one value and how several values are selected with a filter.
+   */
+  @Override
+  public Optional<String> validate(
+      OgcApiDataV2 apiData, Optional<String> collectionId, List<String> values) {
+    Optional<String> result = super.validate(apiData, collectionId, values);
+    if (result.isEmpty() || values.size() != 1 || Objects.isNull(values.get(0))) {
+      return result;
+    }
+    List<String> items = ListParameterValues.split(values.get(0));
+    if (items.size() < 2
+        || items.stream()
+            .anyMatch(item -> super.validate(apiData, collectionId, List.of(item)).isPresent())) {
+      return result;
+    }
+    return result.map(
+        message -> message + severalValuesHint(items, filterEnabled(apiData, collectionId)));
+  }
+
+  private String severalValuesHint(List<String> items, boolean filterEnabled) {
+    String hint = " The parameter takes one value, not a list.";
+    if (!filterEnabled) {
+      return hint;
+    }
+    boolean numeric =
+        Objects.equals(getValueType().orElse(getType()), Type.INTEGER)
+            || Objects.equals(getValueType().orElse(getType()), Type.FLOAT);
+    String literals =
+        items.stream()
+            .map(item -> numeric ? item : "'" + item.replace("'", "''") + "'")
+            .collect(Collectors.joining(",", "(", ")"));
+    String example =
+        getType() == Type.VALUE_ARRAY
+            ? String.format("A_OVERLAPS(%s,%s)", getName(), literals)
+            : String.format("%s IN %s", getName(), literals);
+    return hint + " For several values use the parameter 'filter', for example: " + example;
+  }
+
+  // the filter building block is not a dependency of this module, so it is identified by its id
+  private static boolean filterEnabled(OgcApiDataV2 apiData, Optional<String> collectionId) {
+    return collectionId
+        .map(id -> apiData.getCollections().get(id))
+        .map(
+            collection ->
+                collection.getMergedExtensions().stream()
+                    .anyMatch(
+                        extension ->
+                            "FILTER".equals(extension.getBuildingBlock())
+                                && Boolean.TRUE.equals(extension.getEnabled())))
+        .orElse(false);
+  }
+
   @Override
   public Class<? extends ExtensionConfiguration> getBuildingBlockConfigurationType() {
     return QueryablesConfiguration.class;
@@ -204,12 +256,15 @@ public abstract class QueryParameterTemplateQueryable extends OgcApiQueryParamet
               ImmutableList.of(
                   Property.of(getName()), ScalarLiteral.of(value.replaceAll("\\*", "%"))));
         }
+        List<String> items = ListParameterValues.split(value);
         return AContains.of(
             Property.of(getName()),
             ArrayLiteral.of(
-                ARRAY_SPLITTER.splitToList(value).stream()
-                    .map(s -> getScalarLiteral(s, getValueType().orElse(Type.STRING)))
-                    .collect(Collectors.toUnmodifiableList())));
+                // an empty value is an empty string, as for a property that is not an array
+                (items.isEmpty() ? List.of("") : items)
+                    .stream()
+                        .map(s -> getScalarLiteral(s, getValueType().orElse(Type.STRING)))
+                        .collect(Collectors.toUnmodifiableList())));
       }
 
       Type t = getValueType().orElse(getType());
