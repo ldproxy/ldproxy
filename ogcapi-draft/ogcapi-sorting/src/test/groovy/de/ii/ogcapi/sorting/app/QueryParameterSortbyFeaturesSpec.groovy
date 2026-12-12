@@ -82,6 +82,18 @@ class QueryParameterSortbyFeaturesSpec extends Specification {
         sortKeys*.getField() == ['name']
     }
 
+    def 'an empty list of sort keys is rejected'() {
+        given: 'sorting is enabled with a sortable property'
+        def parameter = createParameter()
+        def apiData = createApiData(sortingConfiguration(['name'], []))
+
+        expect: 'the schema requires at least one sort key'
+        ((ArraySchema) parameter.getSchema(apiData, COLLECTION_ID)).getMinItems() == 1
+
+        and: 'an empty parameter value is rejected'
+        parameter.validate(apiData, Optional.of(COLLECTION_ID), ['']).isPresent()
+    }
+
     QueryParameterSortbyFeatures createParameter() {
         FeatureQueries featureQueries = Stub()
         featureQueries.getSortablesSchema(_ as FeatureSchema, _ as List, _ as List, _ as String) >> {
