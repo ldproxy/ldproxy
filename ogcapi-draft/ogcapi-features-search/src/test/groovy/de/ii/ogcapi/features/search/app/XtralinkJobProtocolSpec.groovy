@@ -39,7 +39,7 @@ class XtralinkJobProtocolSpec extends Specification {
 
     def setupSpec() {
         new XtralinkLoaderImpl().load()
-        JobQueue.start(new QueueConfiguration(2, 'spec', Identifiers.Queue.LOCAL, Optional.empty(), List.of()))
+        JobQueue.start(new QueueConfiguration(2, 'spec', Identifiers.Queue.LOCAL, Optional.empty(), List.of(), false, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty()))
 
         registration = JobProcessor.register({ partialJob, job ->
             process(partialJob.kind(), partialJob.id(), job)
@@ -54,7 +54,7 @@ class XtralinkJobProtocolSpec extends Specification {
     def cleanupSpec() {
         listener?.close()
         registration?.close()
-        JobQueue.stop()
+        JobQueue.stop().join()
     }
 
     private static JobResult process(String kind, String partialJobId, Job job) {
@@ -125,7 +125,7 @@ class XtralinkJobProtocolSpec extends Specification {
     private static JobConfiguration jobConfiguration(String kind) {
         return new JobConfiguration(kind, 1, 'Spec job', '', Map.of(), Map.of(),
                 new JobProgress(0, 0, 0, null), true, true, List.of(kind + ':execute'), false, List.of(),
-                Optional.empty())
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
     }
 
     private static Job awaitTerminal(String jobId) {

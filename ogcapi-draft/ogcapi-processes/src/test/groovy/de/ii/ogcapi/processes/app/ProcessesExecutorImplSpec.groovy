@@ -276,6 +276,6 @@ class ProcessesExecutorImplSpec extends Specification {
     private static Job job(Status status, Map<String, Object> outputs, List<String> errors = []) {
         new Job("job-1", "oap:TestProcess", 0L, -1L, -1L, -1L, 1000, new JobProgress(0, 1, 0, null), status, errors,
                 [:], null, null, [:], outputs, Optional.empty(), Optional.empty(), [], [], Optional.empty(),
-                Optional.empty())
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
     }
 }
