@@ -1538,7 +1538,7 @@
         },
         "suppressGlobalCrsList": {
           "title": "suppressGlobalCrsList",
-          "description": "If `true`, the coordinate reference systems will be included in every Collection    resource that is embedded in the Collections resource. The global `crs` array will not be    used or referenced. Use this option, if the API is intended to be used with a client that    does not support the global `crs` array.",
+          "description": "If `true`, the coordinate reference systems will be included in every Collection    resource that is embedded in the Collections resource. The global `crs` array will not be    used or referenced. Use this option, if the API is intended to be used with a client that    does not support the global `crs` array. The option also controls whether the API declares    the conformance classes of OGC API - Common - Part 2, see [Conformance    classes](#conformance-classes).",
           "oneOf": [
             {
               "type": "boolean"
@@ -5261,6 +5261,22 @@
         "enabled": {
           "title": "enabled",
           "description": "Enable the building block?",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "pattern": "y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zoomLevelPrecision": {
+          "title": "zoomLevelPrecision",
+          "description": "If `true`, the coordinates of geometries simplified with the query parameter    `zoom-level` have only as many decimal places as the zoom level needs: the number of    decimal places is derived from the simplification tolerance, so that the rounding stays    below it (e.g. 4 decimal places in degrees at zoom level 12, 5 at zoom level 15). A coarser    `coordinatePrecision` of the building block `FEATURES_CORE` still applies. In a projected    coordinate reference system in meters, coordinates are only rounded from zoom level 18 on    (1 decimal place).",
           "oneOf": [
             {
               "type": "boolean"

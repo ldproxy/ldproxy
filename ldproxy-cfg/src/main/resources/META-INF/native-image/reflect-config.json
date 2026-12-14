@@ -13900,6 +13900,10 @@
       {
         "name": "getEnabled",
         "parameterTypes": []
+      },
+      {
+        "name": "getZoomLevelPrecision",
+        "parameterTypes": []
       }
     ]
   },
@@ -13919,6 +13923,12 @@
       },
       {
         "name": "enabled",
+        "parameterTypes": [
+          "java.lang.Boolean"
+        ]
+      },
+      {
+        "name": "zoomLevelPrecision",
         "parameterTypes": [
           "java.lang.Boolean"
         ]
