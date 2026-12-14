@@ -217,7 +217,7 @@ class SearchJobStepSpec extends StoredQueryFixture {
 
     private static Job job(Map<String, Object> outputs) {
         new Job("job-1", "oap:Delivery", null, null, null, null, null, null, null, [], [:], null, null,
-                [recipient: 'r'], outputs, Optional.empty(), Optional.empty(), [], [], Optional.empty(), Optional.empty())
+                [recipient: 'r'], outputs, Optional.empty(), Optional.empty(), [], [], Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
     }
 
     private static PartialJob partialJob() {

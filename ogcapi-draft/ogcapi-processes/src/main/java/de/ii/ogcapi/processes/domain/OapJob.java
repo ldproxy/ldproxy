@@ -89,7 +89,10 @@ public interface OapJob extends JobInputs {
         job.partials(),
         options.getSequential(),
         job.followUps(),
-        job.ttlSeconds());
+        job.ttlSeconds(),
+        job.exclusive(),
+        job.onConflict(),
+        job.carryOutputs());
   }
 
   class OapJobContext extends JobContextAsync {
