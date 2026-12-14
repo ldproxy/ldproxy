@@ -54,6 +54,14 @@ public class SortablesOnCollection implements CollectionExtension {
       ApiMediaType mediaType,
       List<ApiMediaType> alternateMediaTypes,
       Optional<Locale> language) {
+    if (isExtensionEnabled(featureTypeConfiguration, SortingConfiguration.class)) {
+      featureTypeConfiguration
+          .getExtension(SortingConfiguration.class)
+          .map(SortingConfiguration::getDefaultSortby)
+          .filter(defaultSortby -> !defaultSortby.isEmpty())
+          .ifPresent(defaultSortby -> collection.putExtensions("defaultSortOrder", defaultSortby));
+    }
+
     if (isExtensionEnabled(featureTypeConfiguration, SortingConfiguration.class) && !isNested) {
       collection.addAllLinks(
           ImmutableList.<Link>builder()

@@ -10,6 +10,7 @@ package de.ii.ogcapi.projections.app;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.base.Splitter;
 import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.SchemaInfo;
 import de.ii.ogcapi.foundation.domain.ConformanceClass;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
@@ -42,11 +43,14 @@ import java.util.concurrent.ConcurrentMap;
  * @title properties
  * @endpoints Features, Feature, Vector Tile
  * @langEn The properties that should be included for each feature. The parameter value is a
- *     comma-separated list of property names. By default, all feature properties with a value are
- *     returned.
+ *     comma-separated list of property names. The name of an object selects the whole object, a
+ *     path such as `address.street` selects only that member of the object. By default, all feature
+ *     properties with a value are returned. An empty value selects no property.
  * @langDe Die Eigenschaften, die für jedes Feature enthalten sein sollen. Der Parameterwert ist
- *     eine kommagetrennte Liste von Eigenschaftsnamen. Standardmäßig werden alle
- *     Feature-Eigenschaften mit einem Wert zurückgegeben.
+ *     eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts wählt das ganze
+ *     Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
+ *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben. Ein leerer Wert wählt keine
+ *     Eigenschaft aus.
  */
 @Singleton
 @AutoBind
@@ -60,11 +64,14 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
 
   private final SchemaInfo schemaInfo;
   private final SchemaValidator schemaValidator;
+  private final FeaturesCoreProviders providers;
 
   @Inject
-  public QueryParameterProperties(SchemaInfo schemaInfo, SchemaValidator schemaValidator) {
+  public QueryParameterProperties(
+      SchemaInfo schemaInfo, SchemaValidator schemaValidator, FeaturesCoreProviders providers) {
     this.schemaInfo = schemaInfo;
     this.schemaValidator = schemaValidator;
+    this.providers = providers;
   }
 
   @Override
@@ -79,7 +86,7 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be included for each feature. The parameter value is a comma-separated list of property names. By default, all feature properties with a value are returned.";
+    return "The properties that should be included for each feature. The parameter value is a comma-separated list of property names. The name of an object selects the whole object, a path such as 'address.street' selects only that member of the object. By default, all feature properties with a value are returned. An empty value selects no property.";
   }
 
   @Override
@@ -97,8 +104,7 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
   public Schema<?> getSchema(OgcApiDataV2 apiData) {
     return schemaMap
         .computeIfAbsent(apiData.hashCode(), ignore -> new ConcurrentHashMap<>())
-        .computeIfAbsent(
-            "*", ignore -> new ArraySchema().items(new StringSchema().minLength(1)).minItems(1));
+        .computeIfAbsent("*", ignore -> new ArraySchema().items(new StringSchema().minLength(1)));
   }
 
   @Override
@@ -111,8 +117,9 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
                 new ArraySchema()
                     .items(
                         new StringSchema()
-                            ._enum(schemaInfo.getPropertyNames(apiData, collectionId, true, false)))
-                    .minItems(1));
+                            ._enum(
+                                schemaInfo.getPropertyNames(
+                                    apiData, collectionId, true, false, true))));
   }
 
   @Override
@@ -150,7 +157,13 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
       QueryParameterSet parameters,
       OgcApiDataV2 apiData,
       FeatureTypeConfigurationOgcApi collectionData) {
-    parameters.getValue(this).ifPresent(queryBuilder::fields);
+    parameters
+        .getValue(this)
+        .map(
+            properties ->
+                SelectableProperties.orOnlyId(
+                    properties, providers, apiData, collectionData.getId()))
+        .ifPresent(queryBuilder::fields);
   }
 
   @Override

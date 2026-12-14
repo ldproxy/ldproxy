@@ -184,7 +184,7 @@ public class QueryParameterSortbyFeatures extends OgcApiQueryParameterBase
   public Schema<?> getSchema(OgcApiDataV2 apiData) {
     return schemaMap
         .computeIfAbsent(apiData.hashCode(), ignore -> new ConcurrentHashMap<>())
-        .computeIfAbsent("*", ignore -> new ArraySchema().items(new StringSchema()));
+        .computeIfAbsent("*", ignore -> new ArraySchema().items(new StringSchema()).minItems(1));
   }
 
   @Override
@@ -208,6 +208,7 @@ public class QueryParameterSortbyFeatures extends OgcApiQueryParameterBase
                 arraySchema.maxItems(0);
               } else {
                 sortableSchema._enum(enums);
+                arraySchema.minItems(1);
               }
               return arraySchema;
             });

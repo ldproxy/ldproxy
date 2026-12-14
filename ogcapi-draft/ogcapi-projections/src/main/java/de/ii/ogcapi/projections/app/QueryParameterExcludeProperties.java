@@ -10,6 +10,7 @@ package de.ii.ogcapi.projections.app;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.base.Splitter;
 import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.SchemaInfo;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
@@ -36,18 +37,21 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.stream.Collectors;
 
 /**
  * @title exclude-properties
  * @endpoints Features, Feature, Vector Tile
  * @langEn The properties that should be excluded for each feature. The parameter value is a
- *     comma-separated list of property names. By default, all feature properties with a value are
- *     returned. The parameter must not be used together with the "properties" parameter.
+ *     comma-separated list of property names. The name of an object excludes the whole object, a
+ *     path such as `address.street` excludes only that member of the object. By default, all
+ *     feature properties with a value are returned. An empty value excludes no property. The
+ *     parameter must not be used together with the "properties" parameter.
  * @langDe Die Eigenschaften, die für jedes Feature ausgeschlossen werden sollen. Der Parameterwert
- *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Standardmäßig werden alle
- *     Feature-Eigenschaften mit einem Wert zurückgegeben. Der Parameter darf nicht zusammen mit dem
- *     Parameter "properties" verwendet werden.
+ *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts schließt das
+ *     ganze Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
+ *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben. Ein leerer Wert schließt
+ *     keine Eigenschaft aus. Der Parameter darf nicht zusammen mit dem Parameter "properties"
+ *     verwendet werden.
  */
 @Singleton
 @AutoBind
@@ -58,11 +62,14 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
 
   private final SchemaInfo schemaInfo;
   private final SchemaValidator schemaValidator;
+  private final FeaturesCoreProviders providers;
 
   @Inject
-  public QueryParameterExcludeProperties(SchemaInfo schemaInfo, SchemaValidator schemaValidator) {
+  public QueryParameterExcludeProperties(
+      SchemaInfo schemaInfo, SchemaValidator schemaValidator, FeaturesCoreProviders providers) {
     this.schemaInfo = schemaInfo;
     this.schemaValidator = schemaValidator;
+    this.providers = providers;
   }
 
   @Override
@@ -77,7 +84,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. By default, all feature properties with a value are returned. The parameter must not be used together with the 'properties' parameter.";
+    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, all feature properties with a value are returned. An empty value excludes no property. The parameter must not be used together with the 'properties' parameter.";
   }
 
   @Override
@@ -109,7 +116,8 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
                     .items(
                         new StringSchema()
                             ._enum(
-                                schemaInfo.getPropertyNames(apiData, collectionId, true, false))));
+                                schemaInfo.getPropertyNames(
+                                    apiData, collectionId, true, false, true))));
   }
 
   @Override
@@ -164,19 +172,21 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
         .getValue(this)
         .ifPresent(
             excludeProperties -> {
-              schemaInfo.getPropertyNames(apiData, collectionData.getId(), true, false).stream()
-                  .filter(propertyName -> !excludeProperties.contains(propertyName))
-                  .forEach(queryBuilder::addFields);
+              // the selection is expressed by the properties that are not excluded, the enclosing
+              // objects then only contain the remaining members
+              List<String> selected =
+                  SelectableProperties.remaining(
+                      schemaInfo.getPropertyNames(apiData, collectionData.getId(), true, false),
+                      excludeProperties);
+              queryBuilder.fields(
+                  SelectableProperties.orOnlyId(
+                      selected, providers, apiData, collectionData.getId()));
 
               if (LOGGER.isTraceEnabled()) {
                 LOGGER.trace(
                     "Excluded properties: {}; selected properties: {}",
-                    String.join(", ", parameters.getValue(this).orElse(List.of())),
-                    schemaInfo
-                        .getPropertyNames(apiData, collectionData.getId(), true, false)
-                        .stream()
-                        .filter(propertyName -> !excludeProperties.contains(propertyName))
-                        .collect(Collectors.joining(", ")));
+                    String.join(", ", excludeProperties),
+                    String.join(", ", selected));
               }
             });
   }
@@ -195,8 +205,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
                   .map(Map::keySet)
                   .ifPresent(
                       keys ->
-                          keys.stream()
-                              .filter(propertyName -> !excludeProperties.contains(propertyName))
+                          SelectableProperties.remaining(keys, excludeProperties)
                               .forEach(userParametersBuilder::addFields));
             });
   }

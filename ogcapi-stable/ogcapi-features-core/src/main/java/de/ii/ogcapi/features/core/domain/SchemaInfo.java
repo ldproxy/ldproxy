@@ -25,6 +25,17 @@ public interface SchemaInfo {
   List<String> getPropertyNames(
       OgcApiDataV2 apiData, String collectionId, boolean withSpatial, boolean withArrayBrackets);
 
+  /**
+   * @param withObjects also the names of properties that are objects, before the names of their
+   *     members
+   */
+  List<String> getPropertyNames(
+      OgcApiDataV2 apiData,
+      String collectionId,
+      boolean withSpatial,
+      boolean withArrayBrackets,
+      boolean withObjects);
+
   Map<String, SchemaBase.Type> getPropertyTypes(
       FeatureSchema featureType, boolean withArrayBrackets);
 }
