@@ -16,9 +16,9 @@ import de.ii.ogcapi.common.domain.async.OgcApiJobStatus.EntityType;
 import de.ii.ogcapi.processes.domain.model.OgcExecute;
 import de.ii.ogcapi.processes.domain.model.ProcessData;
 import de.ii.ogcapi.processes.domain.model.ProcessJobOptions;
-import de.ii.xtralink.jobs.JobConfiguration;
+import de.ii.xtraplatform.xtralink.domain.ImmutableJobDefinition;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.JobInputs;
-import de.ii.xtraplatform.xtralink.domain.Jobs;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,7 +52,7 @@ public interface OapJob extends JobInputs {
   }
 
   // the inputs are the validated inputs of the execute request, with qualified values unwrapped
-  static JobConfiguration of(
+  static JobDefinition of(
       String apiId,
       ProcessData process,
       OgcExecute executeRequest,
@@ -64,35 +64,18 @@ public interface OapJob extends JobInputs {
         options.getPartials().stream()
             .map(partial -> partialKind(process.getId(), partial))
             .toList();
-    JobConfiguration job =
-        Jobs.create(
-            kind(process.getId()),
-            1000,
-            LABEL,
-            String.format(" (Process: %s)", process.getTitle().orElse(process.getId())),
-            oapJob,
-            new OapJobContext(apiId, executeRequest, process.getId()),
-            null,
-            partials,
-            Optional.of((int) ttlSeconds));
-
-    return new JobConfiguration(
-        job.kind(),
-        job.priority(),
-        job.label(),
-        job.description(),
-        job.inputs(),
-        job.context(),
-        job.progress(),
-        options.getSetup(),
-        options.getCleanup(),
-        job.partials(),
-        options.getSequential(),
-        job.followUps(),
-        job.ttlSeconds(),
-        job.exclusive(),
-        job.onConflict(),
-        job.carryOutputs());
+    return new ImmutableJobDefinition.Builder()
+        .kind(kind(process.getId()))
+        .label(LABEL)
+        .description(String.format(" (Process: %s)", process.getTitle().orElse(process.getId())))
+        .inputs(oapJob)
+        .context(new OapJobContext(apiId, executeRequest, process.getId()))
+        .setup(options.getSetup())
+        .cleanup(options.getCleanup())
+        .partials(partials)
+        .sequential(options.getSequential())
+        .ttlSeconds((int) ttlSeconds)
+        .build();
   }
 
   class OapJobContext extends JobContextAsync {

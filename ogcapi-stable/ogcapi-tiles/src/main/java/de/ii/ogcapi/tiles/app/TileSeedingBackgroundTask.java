@@ -18,7 +18,6 @@ import de.ii.ogcapi.foundation.domain.OgcApiBackgroundTask;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.tiles.domain.TilesConfiguration;
 import de.ii.ogcapi.tiles.domain.TilesProviders;
-import de.ii.xtralink.jobs.JobConfiguration;
 import de.ii.xtraplatform.base.domain.LogContext;
 import de.ii.xtraplatform.base.domain.resiliency.OptionalCapability;
 import de.ii.xtraplatform.base.domain.resiliency.VolatileRegistry;
@@ -39,6 +38,8 @@ import de.ii.xtraplatform.tiles.domain.TileProviderFeaturesData;
 import de.ii.xtraplatform.tiles.domain.TileSeedingJob;
 import de.ii.xtraplatform.tiles.domain.TilesetFeatures;
 import de.ii.xtraplatform.tiles.domain.TilesetMetadata;
+import de.ii.xtraplatform.xtralink.domain.ImmutableJobDefinition;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.Jobs;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -244,7 +245,7 @@ public class TileSeedingBackgroundTask implements OgcApiBackgroundTask, WithChan
       return;
     }
 
-    Optional<JobConfiguration> jobSet = getJobSet(api, tileProvider, reseed);
+    Optional<JobDefinition> jobSet = getJobSet(api, tileProvider, reseed);
 
     if (jobSet.isEmpty()) {
       if (LOGGER.isDebugEnabled()) {
@@ -259,12 +260,11 @@ public class TileSeedingBackgroundTask implements OgcApiBackgroundTask, WithChan
     jobs.push(jobSet.get());
   }
 
-  private Optional<JobConfiguration> getJobSet(
-      OgcApi api, TileProvider tileProvider, boolean reseed) {
+  private Optional<JobDefinition> getJobSet(OgcApi api, TileProvider tileProvider, boolean reseed) {
     return getJobSet(api, tileProvider, reseed, Optional.empty(), Optional.empty());
   }
 
-  private Optional<JobConfiguration> getJobSet(
+  private Optional<JobDefinition> getJobSet(
       OgcApi api,
       TileProvider tileProvider,
       boolean reseed,
@@ -381,7 +381,9 @@ public class TileSeedingBackgroundTask implements OgcApiBackgroundTask, WithChan
 
     int priority = tileProvider.seeding().get().getOptions().getEffectivePriority();
 
-    JobConfiguration job = TileSeedingJob.of(tileProvider.getId(), tilesets, reseed, priority);
+    ImmutableJobDefinition.Builder job =
+        new ImmutableJobDefinition.Builder()
+            .from(TileSeedingJob.of(tileProvider.getId(), tilesets, reseed, priority));
 
     Map<String, TileGenerationParameters> rasterTilesets =
         tilesets.entrySet().stream()
@@ -391,14 +393,13 @@ public class TileSeedingBackgroundTask implements OgcApiBackgroundTask, WithChan
                         .map(rts -> Map.entry(rts, ts.getValue())))
             .collect(ImmutableMap.toImmutableMap(Entry::getKey, Entry::getValue));
     if (!rasterTilesets.isEmpty()) {
-      job =
-          Jobs.addFollowUps(
-              job, TileSeedingJob.of(tileProvider.getId(), rasterTilesets, reseed, priority));
+      job.addFollowUps(TileSeedingJob.of(tileProvider.getId(), rasterTilesets, reseed, priority));
     }
 
     if (!combinedTilesets.isEmpty()) {
-      JobConfiguration combinedJob =
-          TileSeedingJob.of(tileProvider.getId(), combinedTilesets, reseed, priority);
+      ImmutableJobDefinition.Builder combinedJob =
+          new ImmutableJobDefinition.Builder()
+              .from(TileSeedingJob.of(tileProvider.getId(), combinedTilesets, reseed, priority));
 
       Map<String, TileGenerationParameters> rasterCombinedTilesets =
           combinedTilesets.entrySet().stream()
@@ -408,15 +409,13 @@ public class TileSeedingBackgroundTask implements OgcApiBackgroundTask, WithChan
                           .map(rts -> Map.entry(rts, ts.getValue())))
               .collect(ImmutableMap.toImmutableMap(Entry::getKey, Entry::getValue));
       if (!rasterCombinedTilesets.isEmpty()) {
-        combinedJob =
-            Jobs.addFollowUps(
-                combinedJob,
-                TileSeedingJob.of(tileProvider.getId(), rasterCombinedTilesets, reseed, priority));
+        combinedJob.addFollowUps(
+            TileSeedingJob.of(tileProvider.getId(), rasterCombinedTilesets, reseed, priority));
       }
 
-      job = Jobs.addFollowUps(job, combinedJob);
+      job.addFollowUps(combinedJob.build());
     }
-    return Optional.of(job);
+    return Optional.of(job.build());
   }
 
   /**

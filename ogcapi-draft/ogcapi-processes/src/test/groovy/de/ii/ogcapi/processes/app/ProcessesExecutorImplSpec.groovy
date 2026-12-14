@@ -27,9 +27,9 @@ import de.ii.ogcapi.processes.domain.model.ProcessData
 import de.ii.ogcapi.processes.domain.model.Property.Type
 import de.ii.xtralink.jobs.Identifiers.Status
 import de.ii.xtralink.jobs.Job
-import de.ii.xtralink.jobs.JobConfiguration
 import de.ii.xtralink.jobs.JobProgress
 import de.ii.xtraplatform.base.domain.Jackson
+import de.ii.xtraplatform.xtralink.domain.JobDefinition
 import de.ii.xtraplatform.xtralink.domain.Jobs
 import jakarta.ws.rs.WebApplicationException
 import java.util.concurrent.CompletableFuture
@@ -100,9 +100,9 @@ class ProcessesExecutorImplSpec extends Specification {
         executor.executeAsync("api", testProcess, execute([count: 1]), 0, 3600)
 
         then:
-        1 * jobs.push({ JobConfiguration job ->
-            job.kind() == "oap:TestProcess" && job.partials() == ["oap:TestProcess:execute"]
-                    && !job.setup() && !job.cleanup() && !job.sequential()
+        1 * jobs.push({ JobDefinition job ->
+            job.getKind() == "oap:TestProcess" && job.getPartials() == ["oap:TestProcess:execute"]
+                    && !job.isSetup() && !job.isCleanup() && !job.isSequential()
         }, _) >> job(Status.ACCEPTED, [:])
     }
 
@@ -120,9 +120,9 @@ class ProcessesExecutorImplSpec extends Specification {
         executor.executeAsync("api", process, execute([count: 1]), 0, 3600)
 
         then:
-        1 * jobs.push({ JobConfiguration job ->
-            job.partials() == ["oap:TestProcess:transform", "oap:TestProcess:execute"]
-                    && job.setup() && job.cleanup() && job.sequential()
+        1 * jobs.push({ JobDefinition job ->
+            job.getPartials() == ["oap:TestProcess:transform", "oap:TestProcess:execute"]
+                    && job.isSetup() && job.isCleanup() && job.isSequential()
         }, _) >> job(Status.ACCEPTED, [:])
     }
 
@@ -138,8 +138,8 @@ class ProcessesExecutorImplSpec extends Specification {
         executor.executeAsync("api", process, execute([count: 1]), 0, 3600)
 
         then:
-        1 * jobs.push({ JobConfiguration job ->
-            job.partials() == ["oap:TestProcess:plan", "feature-query:execute", "oap:TestProcess:build"]
+        1 * jobs.push({ JobDefinition job ->
+            job.getPartials() == ["oap:TestProcess:plan", "feature-query:execute", "oap:TestProcess:build"]
         }, _) >> job(Status.ACCEPTED, [:])
     }
 
@@ -163,8 +163,8 @@ class ProcessesExecutorImplSpec extends Specification {
         executor.executeAsync("api", testProcess, request, configured, 3600)
 
         then:
-        1 * jobs.push({ JobConfiguration job ->
-            JobContextAsync.asyncSubscriberFrom(job.context(), Jobs.DEFAULT_MAPPER).get().getMaxRetries() == Optional.of(retries)
+        1 * jobs.push({ JobDefinition job ->
+            JobContextAsync.asyncSubscriberFrom(Jobs.toMap(job.getContext()), Jobs.DEFAULT_MAPPER).get().getMaxRetries() == Optional.of(retries)
         }, _) >> job(Status.ACCEPTED, [:])
 
         where:
@@ -191,7 +191,7 @@ class ProcessesExecutorImplSpec extends Specification {
         executor.executeAsync("api", testProcess, execute(inputs), 0, 3600)
 
         then:
-        1 * jobs.push({ JobConfiguration job -> Jobs.DEFAULT_MAPPER.convertValue(job.inputs(), Map) == jobInputs }, _) >> job(Status.ACCEPTED, [:])
+        1 * jobs.push({ JobDefinition job -> Jobs.toMap(job.getInputs()) == jobInputs }, _) >> job(Status.ACCEPTED, [:])
 
         where:
         inputs                                                     | jobInputs
@@ -276,6 +276,6 @@ class ProcessesExecutorImplSpec extends Specification {
     private static Job job(Status status, Map<String, Object> outputs, List<String> errors = []) {
         new Job("job-1", "oap:TestProcess", 0L, -1L, -1L, -1L, 1000, new JobProgress(0, 1, 0, null), status, errors,
                 [:], null, null, [:], outputs, Optional.empty(), Optional.empty(), [], [], Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
     }
 }
