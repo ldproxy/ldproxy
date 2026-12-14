@@ -52,11 +52,11 @@ import de.ii.ogcapi.transactions.domain.TransactionParser;
 import de.ii.ogcapi.transactions.domain.TransactionsConfiguration;
 import de.ii.xtralink.jobs.Identifiers;
 import de.ii.xtralink.jobs.Job;
-import de.ii.xtralink.jobs.JobConfiguration;
 import de.ii.xtraplatform.base.domain.auth.User;
 import de.ii.xtraplatform.base.domain.resiliency.Volatile2;
 import de.ii.xtraplatform.blobs.domain.ResourceStore;
 import de.ii.xtraplatform.crs.domain.EpsgCrs;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.Jobs;
 import io.dropwizard.auth.Auth;
 import io.swagger.v3.core.util.Json;
@@ -552,7 +552,7 @@ public class EndpointTransactions extends Endpoint
             .getExtension(TransactionsConfiguration.class)
             .orElseThrow();
 
-    JobConfiguration jobConfiguration =
+    JobDefinition jobDefinition =
         TransactionJob.of(
             apiData.getId(),
             documentPath,
@@ -566,7 +566,7 @@ public class EndpointTransactions extends Endpoint
 
     Job job;
     try {
-      job = jobs.push(jobConfiguration);
+      job = jobs.push(jobDefinition);
     } catch (RuntimeException e) {
       // do not leave an orphaned document behind when the job never made it into the queue
       try {

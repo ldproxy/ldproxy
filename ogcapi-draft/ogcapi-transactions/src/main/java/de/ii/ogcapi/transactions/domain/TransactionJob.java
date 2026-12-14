@@ -13,12 +13,11 @@ import de.ii.ogcapi.common.domain.async.OgcApiJobStatus.EntityType;
 import de.ii.ogcapi.foundation.domain.HeaderPrefer;
 import de.ii.ogcapi.foundation.domain.HeaderPrefer.Handling;
 import de.ii.ogcapi.foundation.domain.HeaderPrefer.Return;
-import de.ii.xtralink.jobs.JobConfiguration;
+import de.ii.xtraplatform.xtralink.domain.ImmutableJobDefinition;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.JobInputs;
 import de.ii.xtraplatform.xtralink.domain.JobProcessorSimple.Phase;
-import de.ii.xtraplatform.xtralink.domain.Jobs;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Optional;
 import javax.annotation.Nullable;
 import org.immutables.value.Value;
@@ -30,7 +29,7 @@ public interface TransactionJob extends JobInputs {
   String KIND = "feature-transaction";
   String LABEL = "Feature transaction";
 
-  static JobConfiguration of(
+  static JobDefinition of(
       String apiId,
       Path documentPath,
       String mediaType,
@@ -51,16 +50,17 @@ public interface TransactionJob extends JobInputs {
             .returnPrefer(returnPrefer)
             .resultAsFile(resultAsFile)
             .build();
-    return Jobs.create(
-        KIND,
-        1000,
-        LABEL,
-        String.format(" (Document: %s)", documentPath),
-        transactionJob,
-        new JobContextAsync(apiId, EntityType.OGC_API_FEATURES, Optional.empty(), Optional.empty()),
-        null,
-        List.of(Phase.EXECUTE.getPartialKind(KIND)),
-        Optional.of((int) ttlSeconds));
+    return new ImmutableJobDefinition.Builder()
+        .kind(KIND)
+        .label(LABEL)
+        .description(String.format(" (Document: %s)", documentPath))
+        .inputs(transactionJob)
+        .context(
+            new JobContextAsync(
+                apiId, EntityType.OGC_API_FEATURES, Optional.empty(), Optional.empty()))
+        .addPartials(Phase.EXECUTE.getPartialKind(KIND))
+        .ttlSeconds((int) ttlSeconds)
+        .build();
   }
 
   String getApiId();

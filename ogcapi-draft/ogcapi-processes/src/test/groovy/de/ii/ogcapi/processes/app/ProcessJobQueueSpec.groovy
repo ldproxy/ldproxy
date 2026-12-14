@@ -112,7 +112,7 @@ class ProcessJobQueueSpec extends Specification {
                 .job(builder.build())
                 .build()
         JobConfiguration config = OapJob.of('api', process,
-                new ImmutableOgcExecute.Builder().inputs([:]).build(), [:], 3600)
+                new ImmutableOgcExecute.Builder().inputs([:]).build(), [:], 3600).toConfiguration()
 
         Job accepted = JobQueue.push(config, listener)
         return awaitTerminal(accepted.id())
