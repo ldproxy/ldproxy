@@ -15,6 +15,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
 import de.ii.ogcapi.features.core.domain.ImmutableQueryInputFeatures;
+import de.ii.ogcapi.features.core.domain.UnknownProperties;
 import de.ii.ogcapi.features.search.domain.ImmutableQueryExpression;
 import de.ii.ogcapi.features.search.domain.ImmutableQueryInputQuery;
 import de.ii.ogcapi.features.search.domain.ImmutableSingleQuery;
@@ -642,7 +643,7 @@ class FeatureSelection {
                 errors.add(
                     0,
                     String.format(
-                        "The filter is invalid. Unknown or forbidden properties used: %s.",
+                        "The filter is invalid. Unknown or forbidden properties used: %s",
                         properties)));
     invalidProperties(sourceFilter, filterProperties)
         .ifPresent(
@@ -650,7 +651,7 @@ class FeatureSelection {
                 errors.add(
                     0,
                     String.format(
-                        "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s.",
+                        "The parameter 'filter' is invalid. Unknown or forbidden properties used: %s",
                         properties)));
     if (!errors.isEmpty()) {
       List<String> rejected =
@@ -666,12 +667,12 @@ class FeatureSelection {
   }
 
   // the message on the unknown properties of a filter, if any
-  private Optional<String> invalidProperties(
+  Optional<String> invalidProperties(
       Optional<Cql2Expression> filter, Set<String> filterProperties) {
     return filter
         .map(expression -> cql.findInvalidProperties(expression, filterProperties))
         .filter(properties -> !properties.isEmpty())
-        .map(properties -> String.join(", ", properties));
+        .map(properties -> UnknownProperties.message(properties, filterProperties));
   }
 
   /**

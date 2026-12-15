@@ -62,6 +62,20 @@ class FeatureSelectionSpec extends Specification {
         e.message.startsWith("The filter is invalid.")
     }
 
+    def "the message on unknown properties of a filter names the queryables meant"() {
+        given:
+        def selection = selection()
+
+        expect:
+        selection.invalidProperties(Optional.of(selection.condition(filter)), ["oorspronkelijkBouwjaar", "status"] as Set) == Optional.ofNullable(message)
+
+        where:
+        filter                  || message
+        "status = 'x'"          || null
+        "bouwjaar > 2000"       || "bouwjaar (did you mean 'oorspronkelijkBouwjaar'?)."
+        "hoogte > 10"           || "hoogte. The queryables are: oorspronkelijkBouwjaar, status."
+    }
+
     def "a filter of an aggregate needs a source of the features of collections"() {
         given:
         def selection = selection()
