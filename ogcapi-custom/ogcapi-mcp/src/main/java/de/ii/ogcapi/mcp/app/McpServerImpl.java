@@ -22,6 +22,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesQuery;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
 import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
 import de.ii.ogcapi.foundation.domain.ApiMetadata;
+import de.ii.ogcapi.foundation.domain.ApiRequestAuthorizer;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApi;
@@ -105,7 +106,8 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
       FeaturesQuery ogcApiFeaturesQuery,
       FeaturesCoreQueriesHandler featuresCoreQueriesHandler,
       SearchQueriesHandler searchQueriesHandler,
-      Cql cql) {
+      Cql cql,
+      ApiRequestAuthorizer apiRequestAuthorizer) {
     this.objectMapper = jackson.getDefaultObjectMapper();
     this.mcpObjectMapper = mcpObjectMapper(objectMapper);
     this.toolSources =
@@ -116,6 +118,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                 providers,
                 ogcApiFeaturesQuery,
                 featuresCoreQueriesHandler,
+                apiRequestAuthorizer,
                 mcpObjectMapper),
             new McpToolsStoredQueries(
                 appContext,
@@ -124,6 +127,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                 providers,
                 searchQueriesHandler,
                 cql,
+                apiRequestAuthorizer,
                 mcpObjectMapper));
   }
 

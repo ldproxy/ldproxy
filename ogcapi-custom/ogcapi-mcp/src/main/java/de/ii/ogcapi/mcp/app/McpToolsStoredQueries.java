@@ -19,6 +19,7 @@ import de.ii.ogcapi.features.search.domain.QueryExpressionQueryParameter;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
 import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
 import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
+import de.ii.ogcapi.foundation.domain.ApiRequestAuthorizer;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApi;
@@ -52,6 +53,7 @@ final class McpToolsStoredQueries implements McpToolSource {
   private final FeaturesCoreProviders providers;
   private final SearchQueriesHandler searchQueriesHandler;
   private final Cql cql;
+  private final ApiRequestAuthorizer apiRequestAuthorizer;
   private final ObjectMapper mcpObjectMapper;
 
   McpToolsStoredQueries(
@@ -61,6 +63,7 @@ final class McpToolsStoredQueries implements McpToolSource {
       FeaturesCoreProviders providers,
       SearchQueriesHandler searchQueriesHandler,
       Cql cql,
+      ApiRequestAuthorizer apiRequestAuthorizer,
       ObjectMapper mcpObjectMapper) {
     this.appContext = appContext;
     this.extensionRegistry = extensionRegistry;
@@ -68,6 +71,7 @@ final class McpToolsStoredQueries implements McpToolSource {
     this.providers = providers;
     this.searchQueriesHandler = searchQueriesHandler;
     this.cql = cql;
+    this.apiRequestAuthorizer = apiRequestAuthorizer;
     this.mcpObjectMapper = mcpObjectMapper;
   }
 
@@ -122,6 +126,21 @@ final class McpToolsStoredQueries implements McpToolSource {
 
     QueryParameterSet queryParameterSet = QueryParameterSet.of(queryParameters, stringParams);
     queryParameterSet = queryParameterSet.evaluate(api, Optional.empty());
+
+    // the same permissions as a request to the stored query; the query is derived from the
+    // parameters of the request that is returned, a policy may have added some
+    ApiRequestContext requestContext =
+        McpInternalRequests.internalRequest(
+                appContext, api, mcpRequest, stringParams, "search", queryId)
+            .method("GET")
+            .mediaType(McpInternalRequests.GEOJSON)
+            .alternateMediaTypes(
+                McpInternalRequests.alternateMediaTypes(tool, McpInternalRequests.GEOJSON))
+            .queryParameterSet(queryParameterSet)
+            .build();
+    requestContext =
+        McpInternalRequests.authorize(apiRequestAuthorizer, tool, requestContext, Optional.empty());
+    queryParameterSet = requestContext.getQueryParameterSet();
 
     StoredQueryExpression storedQuery = storedQueryRepository.get(apiData, queryId);
     ImmutableStoredQueryExpression.Builder builder =
@@ -182,15 +201,6 @@ final class McpToolsStoredQueries implements McpToolSource {
             .defaultPageSize(Optional.ofNullable(coreConfiguration.getDefaultPageSize()))
             .maximumPageSize(Optional.ofNullable(coreConfiguration.getMaximumPageSize()))
             .isStoredQuery(true)
-            .build();
-
-    ApiRequestContext requestContext =
-        McpInternalRequests.internalRequest(
-                appContext, api, mcpRequest, stringParams, "search", queryId)
-            .mediaType(McpInternalRequests.GEOJSON)
-            .alternateMediaTypes(
-                McpInternalRequests.alternateMediaTypes(tool, McpInternalRequests.GEOJSON))
-            .queryParameterSet(queryParameterSet)
             .build();
 
     try (Response response =
