@@ -12,6 +12,7 @@ import de.ii.ogcapi.mcp.app.McpServerImpl.AvailableTool
 import de.ii.ogcapi.mcp.app.McpServerImpl.ToolCallResult
 import de.ii.ogcapi.mcp.app.McpServerImpl.ToolCaller
 import de.ii.ogcapi.mcp.domain.ImmutableMcpTool
+import de.ii.ogcapi.mcp.domain.McpTool
 import io.modelcontextprotocol.common.McpTransportContext
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper
 import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator
@@ -48,6 +49,15 @@ class McpEraRouterSpec extends Specification {
             .mimeType("application/geo+json")
             .build()
 
+    static final McpTool PROCESS = new ImmutableMcpTool.Builder()
+            .id("process_counts")
+            .name("Counts")
+            .description("The counts")
+            .inputSchema(new ObjectSchema())
+            .outputSchema(new ObjectSchema())
+            .isReadOnly(false)
+            .build()
+
     McpEraRouter router
 
     def setup() {
@@ -63,6 +73,7 @@ class McpEraRouterSpec extends Specification {
                         .outputSchema(new ObjectSchema())
                         .build(),
                 null, INPUT_SCHEMA, OUTPUT_SCHEMA)
+        def process = new AvailableTool(PROCESS, null, INPUT_SCHEMA, OUTPUT_SCHEMA)
         ToolCaller caller = { AvailableTool available, Map<String, Object> arguments, McpTransportContext context ->
             arguments.limit == 0
                     ? new ToolCallResult("Error executing tool 'collection_countries'", true, null, Optional.empty())
@@ -86,7 +97,7 @@ class McpEraRouterSpec extends Specification {
         def modern = McpModernServer.create(
                 new Implementation("cshapes", "CShapes", "1.0.0", null, null, "http://localhost/cshapes"),
                 "The instructions",
-                [tool],
+                [tool, process],
                 caller,
                 jsonMapper,
                 validator,
@@ -148,8 +159,15 @@ class McpEraRouterSpec extends Specification {
 
         then:
         result.status == 200
-        result.body.result.tools*.name == ["collection_countries"]
-        result.body.result.tools[0].annotations.readOnlyHint == true
+        result.body.result.tools*.name as Set == ["collection_countries", "process_counts"] as Set
+        result.body.result.tools.find { it.name == "collection_countries" }.annotations.readOnlyHint == true
+        // the effects of the process are unknown, no hints are given
+        result.body.result.tools.find { it.name == "process_counts" }.annotations == [title: "Counts"]
+    }
+
+    def 'a tool that is not read-only has no hints for a legacy client either'() {
+        expect:
+        MAPPER.readValue(McpServerImpl.mcpObjectMapper(MAPPER).writeValueAsString(McpServerImpl.annotations(PROCESS)), Map) == [title: "Counts"]
     }
 
     def 'a modern client calls a tool'() {
@@ -236,7 +254,7 @@ class McpEraRouterSpec extends Specification {
         legacy.status == 200
         legacy.body.result.protocolVersion == "2025-11-25"
         modern.status == 200
-        modern.body.result.tools*.name == ["collection_countries"]
+        modern.body.result.tools*.name as Set == ["collection_countries", "process_counts"] as Set
     }
 
     private static Map initialize() {

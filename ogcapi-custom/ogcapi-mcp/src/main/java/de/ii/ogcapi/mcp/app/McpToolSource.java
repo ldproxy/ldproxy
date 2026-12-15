@@ -18,7 +18,8 @@ import java.util.Optional;
 
 /**
  * A kind of resource of an API that is published as MCP tools, for example the features of the
- * collections or the stored queries. The ids of the tools of a source start with its prefix.
+ * collections, the stored queries or the processes. The ids of the tools of a source start with its
+ * prefix.
  */
 interface McpToolSource {
 
