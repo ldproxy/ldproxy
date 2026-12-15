@@ -16,7 +16,6 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.github.azahnen.dagger.annotations.AutoBind;
-import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
@@ -247,10 +246,6 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         api.getData()
             .getExtension(McpConfiguration.class)
             .flatMap(McpConfiguration::getMaxResultSize);
-    Optional<Integer> maximumPageSize =
-        api.getData()
-            .getExtension(FeaturesCoreConfiguration.class)
-            .map(FeaturesCoreConfiguration::getMaximumPageSize);
 
     for (McpTool tool : mcpSchema.getTools()) {
       Map<String, Object> inputSchema = toMap(tool.getInputSchema());
@@ -288,16 +283,14 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                   .annotations(new ToolAnnotations(tool.getName(), true, false, true, false, false))
                   .build(),
               (context, request) -> {
+                Map<String, Object> arguments =
+                    Objects.requireNonNullElse(request.arguments(), Map.of());
                 try {
                   Map<String, Object> result =
-                      source
-                          .get()
-                          .call(
-                              api,
-                              tool,
-                              Objects.requireNonNullElse(request.arguments(), Map.of()),
-                              mcpRequest(context));
+                      source.get().call(api, tool, arguments, mcpRequest(context));
                   String text = mcpObjectMapper.writeValueAsString(result);
+                  Optional<Integer> maximumPageSize =
+                      source.get().getMaximumLimit(api, tool, arguments);
                   Optional<String> tooLarge =
                       tooLarge(tool, result, text.length(), maxResultSize, maximumPageSize);
                   if (tooLarge.isPresent()) {
@@ -578,7 +571,8 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
 
   // the result in the HTTP API as one document: the result of the call, or, if it is one page of
   // several, the first page with the most objects a request returns, since a client such as a map
-  // loads one document and does not follow the links to other pages
+  // loads one document and does not follow the links to other pages; the page of the call, if the
+  // request does not have the parameter limit, since the API rejects unknown parameters
   static Optional<String> oneDocument(
       Map<String, Object> result, Optional<Integer> maximumPageSize) {
     return selfLink(result)

@@ -143,6 +143,25 @@ final class McpToolsCollections implements McpToolSource {
 
   private record CachedTools(String cacheKey, Map<String, McpTool> tools) {}
 
+  // the maximum page size can differ between the collections
+  @Override
+  public Optional<Integer> getMaximumLimit(
+      OgcApi api, McpTool tool, Map<String, Object> arguments) {
+    boolean isGeneric =
+        api.getData()
+            .getExtension(McpConfiguration.class)
+            .filter(McpGenericCollectionTools::isGeneric)
+            .isPresent();
+    String collectionId =
+        isGeneric
+            ? String.valueOf(arguments.get(McpGenericCollectionTools.COLLECTION))
+            : tool.getId().substring(PREFIX.length());
+    return api.getData()
+        .getCollectionData(collectionId)
+        .flatMap(collection -> collection.getExtension(FeaturesCoreConfiguration.class))
+        .map(FeaturesCoreConfiguration::getMaximumPageSize);
+  }
+
   @Override
   @SuppressWarnings("unchecked")
   public Map<String, Object> call(
