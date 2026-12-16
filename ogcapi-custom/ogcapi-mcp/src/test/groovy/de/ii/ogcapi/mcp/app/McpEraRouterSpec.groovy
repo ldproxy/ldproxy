@@ -20,6 +20,7 @@ import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecifi
 import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult
 import io.modelcontextprotocol.spec.McpSchema.Implementation
+import io.modelcontextprotocol.spec.McpSchema.ResourceLink
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities
 import io.modelcontextprotocol.spec.McpSchema.Tool
 import io.swagger.v3.oas.models.media.ObjectSchema
@@ -39,6 +40,13 @@ class McpEraRouterSpec extends Specification {
                                              "io.modelcontextprotocol/clientCapabilities": [:]]
 
     static final URI API_URI = URI.create("https://example.org/cshapes")
+
+    static final ResourceLink LINK = ResourceLink.builder()
+            .name("collection_countries")
+            .title("Countries")
+            .uri("https://example.org/cshapes/collections/countries/items?limit=1")
+            .mimeType("application/geo+json")
+            .build()
 
     McpEraRouter router
 
@@ -60,7 +68,7 @@ class McpEraRouterSpec extends Specification {
                         .build(),
                 null, INPUT_SCHEMA, OUTPUT_SCHEMA)
         ToolCaller caller = { AvailableTool available, Map<String, Object> arguments, McpTransportContext context ->
-            new ToolCallResult('{"count":3}', false, [count: 3], Optional.empty())
+            new ToolCallResult('{"count":3}', false, [count: 3], Optional.of(LINK))
         } as ToolCaller
 
         def legacy = HttpServletStatelessServerTransport.builder()
@@ -157,6 +165,20 @@ class McpEraRouterSpec extends Specification {
         result.body.result.isError == false
         result.body.result.structuredContent == [count: 3]
         result.body.result.content[0].text == '{"count":3}'
+        result.body.result.content[1].type == "resource_link"
+        result.body.result.content[1].uri == LINK.uri()
+        result.body.result.content[1].name == LINK.name()
+        result.body.result.content[1].mimeType == "application/geo+json"
+    }
+
+    def 'a request state that the server never issued is rejected'() {
+        when:
+        def result = post([jsonrpc: "2.0", id: 5, method: "tools/call",
+                           params : [name: "collection_countries", arguments: [limit: 1], requestState: "x", _meta: META]],
+                modernHeaders("tools/call", "collection_countries"))
+
+        then:
+        result.body.error.code == -32602
     }
 
     def 'a modern request with an unsupported version lists the supported versions'() {

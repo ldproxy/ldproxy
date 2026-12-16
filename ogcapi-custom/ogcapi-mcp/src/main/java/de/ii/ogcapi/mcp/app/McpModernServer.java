@@ -23,6 +23,7 @@ import io.modelcontextprotocol.modern.McpSchema.ToolAnnotations;
 import io.modelcontextprotocol.modern.server.McpRequestContext;
 import io.modelcontextprotocol.modern.server.McpServer;
 import io.modelcontextprotocol.modern.server.McpSyncResponse;
+import io.modelcontextprotocol.modern.server.RequestStateCodec;
 import io.modelcontextprotocol.modern.server.feature.McpSyncTool;
 import io.modelcontextprotocol.modern.server.feature.McpSyncToolRepository;
 import io.modelcontextprotocol.modern.server.feature.ToolsFeature;
@@ -43,6 +44,21 @@ import java.util.Objects;
  * revision, the tools and results are converted here.
  */
 final class McpModernServer {
+
+  // a tool never asks the client for further input, so there is no state of a call that the client
+  // returns; the default codec of the SDK would generate a key and log a warning for every server
+  private static final RequestStateCodec NO_REQUEST_STATE =
+      new RequestStateCodec() {
+        @Override
+        public String seal(McpRequestContext context, String state) {
+          throw new UnsupportedOperationException("The tools do not use a request state");
+        }
+
+        @Override
+        public String open(McpRequestContext context, String state) {
+          throw McpException.invalidParams("Unknown requestState");
+        }
+      };
 
   private McpModernServer() {}
 
@@ -97,6 +113,7 @@ final class McpModernServer {
                     .build())
             .instructions(instructions)
             .jsonMapper(jsonMapper)
+            .requestStateCodec(NO_REQUEST_STATE)
             // the tools change when the API or its stored queries change, a client does not
             // cache the list
             .feature(
@@ -137,7 +154,7 @@ final class McpModernServer {
         .ifPresent(
             link ->
                 builder.addContent(
-                    ResourceLink.builder(link.name(), link.uri())
+                    ResourceLink.builder(link.uri(), link.name())
                         .title(link.title())
                         .description(link.description())
                         .mimeType(link.mimeType())
