@@ -24,6 +24,10 @@ import de.ii.ogcapi.foundation.domain.OgcApi
 import de.ii.ogcapi.mcp.domain.ImmutableMcpConfiguration
 import de.ii.ogcapi.mcp.domain.ImmutableMcpTool
 import de.ii.ogcapi.mcp.domain.McpTool
+import de.ii.ogcapi.processes.domain.ImmutableProcessesCoreConfiguration
+import de.ii.ogcapi.processes.domain.ProcessesExecutor
+import de.ii.ogcapi.processes.domain.model.ImmutableProcessData
+import de.ii.ogcapi.processes.domain.model.ProcessRepository
 import de.ii.xtraplatform.base.domain.AppContext
 import de.ii.xtraplatform.base.domain.auth.ImmutableUser
 import de.ii.xtraplatform.base.domain.auth.User
@@ -49,7 +53,8 @@ class McpToolNotAuthorizedSpec extends Specification {
                 .id('buildings')
                 .serviceType('OGC_API')
                 .label('Buildings')
-                .addExtensions(new ImmutableMcpConfiguration.Builder().enabled(true).build())
+                .addExtensions(new ImmutableMcpConfiguration.Builder().enabled(true).build(),
+                        new ImmutableProcessesCoreConfiguration.Builder().enabled(true).build())
                 .putCollections('building', new ImmutableFeatureTypeConfigurationOgcApi.Builder()
                         .id('building')
                         .label('Building')
@@ -109,6 +114,27 @@ class McpToolNotAuthorizedSpec extends Specification {
                 tool.operation.get(), Optional.of(user), Optional.empty()) >> { throw new NotAuthorizedException('Bearer') }
         0 * repository._
         0 * handler._
+        thrown(NotAuthorizedException)
+    }
+
+    def 'a process tool does not execute the process'() {
+        given:
+        def process = new ImmutableProcessData.Builder().id('counts').version('1.0.0').build()
+        def repository = Stub(ProcessRepository) {
+            get('buildings', 'counts') >> Optional.of(process)
+        }
+        def executor = Mock(ProcessesExecutor)
+        def tools = new McpToolsProcesses(appContext, Stub(ExtensionRegistry), repository, executor, authorizer,
+                new ObjectMapper().findAndRegisterModules())
+        def tool = tool('process_counts')
+
+        when:
+        tools.call(api, tool, [area: 'BU03070100'], Optional.of(mcpRequest))
+
+        then:
+        1 * authorizer.checkAuthorization({ it.method == 'POST' && it.requestUri.path == '/buildings/processes/counts/execution' },
+                tool.operation.get(), Optional.of(user), { new String(it.get()).contains('BU03070100') }) >> { throw new NotAuthorizedException('Bearer') }
+        0 * executor._
         thrown(NotAuthorizedException)
     }
 

@@ -32,6 +32,8 @@ import de.ii.ogcapi.mcp.domain.McpConfiguration;
 import de.ii.ogcapi.mcp.domain.McpSchema;
 import de.ii.ogcapi.mcp.domain.McpServer;
 import de.ii.ogcapi.mcp.domain.McpTool;
+import de.ii.ogcapi.processes.domain.ProcessesExecutor;
+import de.ii.ogcapi.processes.domain.model.ProcessRepository;
 import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.base.domain.AppLifeCycle;
 import de.ii.xtraplatform.base.domain.Jackson;
@@ -112,6 +114,8 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
       FeaturesCoreQueriesHandler featuresCoreQueriesHandler,
       SearchQueriesHandler searchQueriesHandler,
       Cql cql,
+      ProcessRepository processRepository,
+      ProcessesExecutor processesExecutor,
       ApiRequestAuthorizer apiRequestAuthorizer) {
     this.objectMapper = jackson.getDefaultObjectMapper();
     this.mcpObjectMapper = mcpObjectMapper(objectMapper);
@@ -133,7 +137,14 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                 searchQueriesHandler,
                 cql,
                 apiRequestAuthorizer,
-                mcpObjectMapper));
+                mcpObjectMapper),
+            new McpToolsProcesses(
+                appContext,
+                extensionRegistry,
+                processRepository,
+                processesExecutor,
+                apiRequestAuthorizer,
+                objectMapper));
   }
 
   @Override
@@ -377,9 +388,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                             .title(available.tool().getName())
                             .description(available.tool().getDescription())
                             .outputSchema(available.outputSchema())
-                            .annotations(
-                                new ToolAnnotations(
-                                    available.tool().getName(), true, false, true, false, false))
+                            .annotations(annotations(available.tool()))
                             .build(),
                         (context, request) ->
                             toLegacyResult(
@@ -406,6 +415,14 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
     return toolSources.stream()
         .filter(source -> tool.getId().startsWith(source.getPrefix()))
         .findFirst();
+  }
+
+  // the tools of features and stored queries only read data; for other tools, such as a process,
+  // the effects are unknown, the hints are left to their defaults
+  static ToolAnnotations annotations(McpTool tool) {
+    return tool.isReadOnly()
+        ? new ToolAnnotations(tool.getName(), true, false, true, false, false)
+        : new ToolAnnotations(tool.getName(), null, null, null, null, null);
   }
 
   // the server is the API, not the software: a client sees which API it is connected to and which

@@ -134,7 +134,10 @@ final class McpModernServer {
         .title(tool.tool().getName())
         .description(tool.tool().getDescription())
         .outputSchema(tool.outputSchema())
-        .annotations(new ToolAnnotations(tool.tool().getName(), true, false, true, false))
+        .annotations(
+            tool.tool().isReadOnly()
+                ? new ToolAnnotations(tool.tool().getName(), true, false, true, false)
+                : new ToolAnnotations(tool.tool().getName(), null, null, null, null))
         .build();
   }
 

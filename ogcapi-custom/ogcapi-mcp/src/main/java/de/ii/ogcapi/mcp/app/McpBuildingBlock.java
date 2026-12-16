@@ -23,11 +23,11 @@ import java.util.Optional;
 /**
  * @title MCP
  * @langEn Publish [MCP (Model Context Protocol)](https://modelcontextprotocol.io) tools based on
- *     collection queries and stored queries.
+ *     collection queries, stored queries and processes.
  * @langDe Veröffentlichung von [MCP (Model Context Protocol)](https://modelcontextprotocol.io)
- *     Tools basierend auf Collection-Queries und Stored-Queries.
+ *     Tools basierend auf Collection-Queries, Stored-Queries und Prozessen.
  * @scopeEn This building block automatically derives MCP tool definitions from the selected
- *     collections and stored queries.
+ *     collections, stored queries and processes.
  *     <p>The `/{apiId}/mcp` endpoint can be added to AI tools that support custom MCP connectors,
  *     for example
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
@@ -39,7 +39,7 @@ import java.util.Optional;
  *     <p>The `/{apiId}/mcp/schema` endpoint only has informational character and can be used to
  *     check the generated MCP definitions.
  * @scopeDe Dieser Baustein leitet automatisch MCP Tool-Definitionen aus den ausgewählten
- *     Collections und Stored-Queries ab.
+ *     Collections, Stored-Queries und Prozessen ab.
  *     <p>Der Endpunkt `/{apiId}/mcp` kann KI-Werkzeugen hinzugefügt werden, die benutzerdefinierte
  *     MCP-Konnektoren unterstützen, z. B.
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)

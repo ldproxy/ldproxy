@@ -53,4 +53,14 @@ public interface McpTool {
    */
   @JsonIgnore
   Optional<ApiOperation> getOperation();
+
+  /**
+   * Whether the tool only reads data, as the tools for features and stored queries do; a process
+   * may change data or have other effects.
+   */
+  @JsonIgnore
+  @Value.Default
+  default boolean isReadOnly() {
+    return true;
+  }
 }

@@ -14,7 +14,7 @@ import javax.annotation.Nullable;
 /**
  * Checks whether a request may execute an operation of an API. Besides the request dispatcher, it
  * is used where an operation is executed within another request, for example a tool call of the MCP
- * endpoint, which must require the permissions of that operation.
+ * endpoint or a step of a workflow, which must require the permissions of that operation.
  */
 public interface ApiRequestAuthorizer {
 
