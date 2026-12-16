@@ -114,7 +114,7 @@ public class ApiRequestAuthorizerImpl implements ApiRequestAuthorizer, ApiSecuri
         apiOperation,
         body,
         changedRequestContext)) {
-      throw new NotAuthorizedException("Bearer realm=\"ldproxy\"");
+      throw new NotAuthorizedException(ApiSecurity.AUTHENTICATION_CHALLENGE);
     }
 
     return changedRequestContext.isEmpty() ? requestContext : changedRequestContext.get(0);

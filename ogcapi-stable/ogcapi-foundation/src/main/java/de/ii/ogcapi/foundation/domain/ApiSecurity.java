@@ -76,7 +76,8 @@ import org.immutables.value.Value;
  *     `discover:getApiCatalog` for that API, for example via `discover`, `read` or `read::daraa`.
  *     The permission `discover:getApiCatalog::daraa` lists the API without granting access to it.
  *     If an anonymous user is not permitted to see any of the APIs and a login provider is
- *     configured, the HTML catalog redirects to the login.
+ *     configured, the HTML catalog redirects to the login. In all other cases, for example for the
+ *     JSON catalog, the response is `401 Unauthorized`.
  *     <p>#### Scopes
  *     <p>*OAuth2 Scopes* are an optional additional authorization layer. They are typically used
  *     when access to an API is granted to a third-party application on behalf of a user. Scopes
@@ -168,7 +169,8 @@ import org.immutables.value.Value;
  *     `discover:getApiCatalog` für diese API besitzt, z.B. über `discover`, `read` oder
  *     `read::daraa`. Die Berechtigung `discover:getApiCatalog::daraa` führt die API auf, ohne
  *     Zugriff auf sie zu gewähren. Darf ein anonymer Benutzer keine der APIs sehen und ist ein
- *     Login-Provider konfiguriert, leitet der HTML-Katalog zum Login weiter.
+ *     Login-Provider konfiguriert, leitet der HTML-Katalog zum Login weiter. In allen anderen
+ *     Fällen, z.B. beim JSON-Katalog, lautet die Antwort `401 Unauthorized`.
  *     <p>#### Scopes
  *     <p>*OAuth2 Scopes* sind ein optionaler zusätzlicher Autorisierungs-Layer. Sie werden
  *     typischerweise verwendet wenn einer Fremd-Applikation im Namen eines Users Zugriff auf eine
@@ -295,6 +297,7 @@ public interface ApiSecurity {
           "access API landing pages, conformance declarations and OpenAPI definitions");
   String OPERATION_GET_API_CATALOG = "getApiCatalog";
   String GROUP_PUBLIC = "public";
+  String AUTHENTICATION_CHALLENGE = "Bearer realm=\"ldproxy\"";
 
   /**
    * @langEn Option to disable access control.

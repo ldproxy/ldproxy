@@ -142,7 +142,10 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
             .collect(Collectors.partitioningBy(api -> isDiscoverable(api, user)));
     List<ServiceData> discoverableApis = apisByDiscoverable.get(true);
     List<OgcApiDataV2> restrictedApis =
-        apisByDiscoverable.get(false).stream().map(OgcApiDataV2.class::cast).toList();
+        apisByDiscoverable.get(false).stream()
+            .filter(OgcApiDataV2.class::isInstance)
+            .map(OgcApiDataV2.class::cast)
+            .toList();
 
     // checked before filtering, a filter without matches must not lead to a login
     if (user.isEmpty() && discoverableApis.isEmpty() && !restrictedApis.isEmpty()) {
@@ -277,7 +280,7 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
       }
     }
 
-    throw new NotAuthorizedException("Bearer realm=\"ldproxy\"");
+    throw new NotAuthorizedException(ApiSecurity.AUTHENTICATION_CHALLENGE);
   }
 
   private static URICustomizer withQueryParameters(
