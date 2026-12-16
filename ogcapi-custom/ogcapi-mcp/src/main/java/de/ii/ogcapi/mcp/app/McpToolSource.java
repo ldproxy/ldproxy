@@ -36,6 +36,17 @@ interface McpToolSource {
   }
 
   /**
+   * The largest value of the query parameter {@code limit} in the request of the HTTP API that a
+   * tool call corresponds to.
+   *
+   * @return the value, empty if the request does not have the parameter
+   */
+  default Optional<Integer> getMaximumLimit(
+      OgcApi api, McpTool tool, Map<String, Object> arguments) {
+    return Optional.empty();
+  }
+
+  /**
    * Executes a tool of this source.
    *
    * @param mcpRequest the context of the MCP request, if available, from which internal requests
