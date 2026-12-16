@@ -5,14 +5,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
-package de.ii.ogcapi.foundation.infra.rest;
+package de.ii.ogcapi.foundation.domain;
 
-import de.ii.ogcapi.foundation.domain.ApiOperation;
-import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.xtraplatform.base.domain.auth.User;
 import java.util.Optional;
 import javax.annotation.Nullable;
 
+/**
+ * Checks whether a request may execute an operation of an API. Besides the request dispatcher, it
+ * is used where an operation is executed within another request, for example a step of a workflow
+ * that calls an operation of the API, which must require the permissions of that operation.
+ */
 public interface ApiRequestAuthorizer {
 
   ApiRequestContext checkAuthorization(

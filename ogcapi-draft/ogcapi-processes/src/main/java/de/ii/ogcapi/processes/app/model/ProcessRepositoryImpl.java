@@ -8,6 +8,8 @@
 package de.ii.ogcapi.processes.app.model;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
+import dagger.Lazy;
+import de.ii.ogcapi.processes.domain.model.ProcessContribution;
 import de.ii.ogcapi.processes.domain.model.ProcessData;
 import de.ii.ogcapi.processes.domain.model.ProcessRepository;
 import de.ii.xtraplatform.base.domain.AppLifeCycle;
@@ -40,14 +42,19 @@ public class ProcessRepositoryImpl extends AbstractVolatile
   // descriptions take effect with a reload of the values, without a restart
   private final Values<ProcessData> customProcessStore;
   private final VolatileRegistry volatileRegistry;
+  private final Lazy<Set<ProcessContribution>> contributions;
   // the API processes that are ignored because of a global process with the same id, warned once
   private final Set<String> ignoredApiProcesses;
 
   @Inject
-  public ProcessRepositoryImpl(ValueStore valueStore, VolatileRegistry volatileRegistry) {
+  public ProcessRepositoryImpl(
+      ValueStore valueStore,
+      VolatileRegistry volatileRegistry,
+      Lazy<Set<ProcessContribution>> contributions) {
     super(volatileRegistry, "app/processes");
     this.customProcessStore = valueStore.forType(ProcessData.class);
     this.volatileRegistry = volatileRegistry;
+    this.contributions = contributions;
     this.ignoredApiProcesses = ConcurrentHashMap.newKeySet();
   }
 
@@ -68,12 +75,23 @@ public class ProcessRepositoryImpl extends AbstractVolatile
 
   @Override
   public Optional<ProcessData> get(String apiId, String processId) {
-    return Optional.ofNullable(getStored(apiId).get(processId));
+    return Optional.ofNullable(getStored(apiId).get(processId))
+        .or(
+            () ->
+                contributions.get().stream()
+                    .map(contribution -> contribution.getProcesses(apiId).get(processId))
+                    .filter(Objects::nonNull)
+                    .findFirst());
   }
 
   @Override
   public Map<String, ProcessData> getAll(String apiId) {
-    return getStored(apiId);
+    Map<String, ProcessData> result = getStored(apiId);
+    // a process description in the values takes precedence over a contributed process
+    contributions
+        .get()
+        .forEach(contribution -> contribution.getProcesses(apiId).forEach(result::putIfAbsent));
+    return result;
   }
 
   // the global processes first, then those of the API; a global process wins over a process of
