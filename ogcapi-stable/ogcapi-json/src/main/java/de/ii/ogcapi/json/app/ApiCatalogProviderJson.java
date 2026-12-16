@@ -11,6 +11,7 @@ import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.foundation.domain.ApiCatalog;
 import de.ii.ogcapi.foundation.domain.ApiCatalogProvider;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
+import de.ii.ogcapi.foundation.domain.ApiSecurityInfo;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.xtraplatform.entities.domain.EntityDataDefaultsStore;
@@ -33,8 +34,11 @@ public class ApiCatalogProviderJson extends ApiCatalogProvider {
 
   @Inject
   public ApiCatalogProviderJson(
-      I18n i18n, EntityDataDefaultsStore defaultsStore, ExtensionRegistry extensionRegistry) {
-    super(i18n, defaultsStore, extensionRegistry);
+      I18n i18n,
+      EntityDataDefaultsStore defaultsStore,
+      ExtensionRegistry extensionRegistry,
+      ApiSecurityInfo apiSecurityInfo) {
+    super(i18n, defaultsStore, extensionRegistry, apiSecurityInfo);
   }
 
   @Override
@@ -56,7 +60,7 @@ public class ApiCatalogProviderJson extends ApiCatalogProvider {
       Optional<Principal> user,
       Optional<Locale> language)
       throws URISyntaxException {
-    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters);
+    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters, user);
 
     return Response.ok().entity(apiCatalog).build();
   }

@@ -7,7 +7,9 @@
  */
 package de.ii.ogcapi.foundation.infra.rest;
 
+import static de.ii.ogcapi.foundation.domain.ApiSecurity.GROUP_DISCOVER_READ;
 import static de.ii.ogcapi.foundation.domain.ApiSecurity.GROUP_PUBLIC;
+import static de.ii.ogcapi.foundation.domain.ApiSecurity.OPERATION_GET_API_CATALOG;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.collect.Sets;
@@ -149,15 +151,52 @@ public class ApiRequestAuthorizerImpl implements ApiRequestAuthorizer, ApiSecuri
       List<ApiRequestContext> changedRequestContext) {
     if (isAccessRestricted(apiSecurity, requiredPermissions)) {
       if (isNoUser(optionalUser, redirectHandler, requestContext, activeScopes)
-          || isAudienceMismatch(apiSecurity, optionalUser)
-          || isScopeMismatch(optionalUser, requiredScopes)
-          || !hasUserPermission(
-              apiSecurity, optionalUser, requiredPermissions, requestContext.getApi().getId())) {
+          || !isUserPermitted(
+              apiSecurity,
+              optionalUser,
+              requiredPermissions,
+              requiredScopes,
+              requestContext.getApi().getId())) {
         return true;
       }
     }
     return isPolicyDenial(
         requestContext, apiSecurity, optionalUser, apiOperation, body, changedRequestContext);
+  }
+
+  private static boolean isUserPermitted(
+      ApiSecurity apiSecurity,
+      Optional<User> optionalUser,
+      Set<String> requiredPermissions,
+      Set<String> requiredScopes,
+      String apiId) {
+    return !isAudienceMismatch(apiSecurity, optionalUser)
+        && !isScopeMismatch(optionalUser, requiredScopes)
+        && hasUserPermission(apiSecurity, optionalUser, requiredPermissions, apiId);
+  }
+
+  // policies are not evaluated, that would need a call to the PDP for every API in the catalog
+  @Override
+  public boolean isDiscoverable(OgcApiDataV2 apiData, Optional<User> optionalUser) {
+    Optional<ApiSecurity> accessControl = apiData.getAccessControl().filter(ApiSecurity::isEnabled);
+    if (accessControl.isEmpty()) {
+      return true;
+    }
+
+    Set<String> requiredPermissions =
+        getRequiredPermissions(
+            GROUP_DISCOVER_READ, OPERATION_GET_API_CATALOG, apiData.getId(), Optional.empty());
+    if (!isAccessRestricted(accessControl.get(), requiredPermissions)) {
+      return true;
+    }
+
+    return optionalUser.isPresent()
+        && isUserPermitted(
+            accessControl.get(),
+            optionalUser,
+            requiredPermissions,
+            getRequiredScopes(GROUP_DISCOVER_READ, accessControl.get()),
+            apiData.getId());
   }
 
   private static boolean isAccessRestricted(

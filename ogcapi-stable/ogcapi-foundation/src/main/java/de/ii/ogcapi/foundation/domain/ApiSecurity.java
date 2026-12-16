@@ -71,6 +71,12 @@ import org.immutables.value.Value;
  *     collection. To restrict the access to specific APIs or collections, a suffix can be added to
  *     permission groups and permissions, for example `read::daraa` or
  *     `data:getItems::daraa:AeronauticSrf`.
+ *     <p>#### API catalog
+ *     <p>An API is only listed in the API catalog, if the user has the permission
+ *     `discover:getApiCatalog` for that API, for example via `discover`, `read` or `read::daraa`.
+ *     The permission `discover:getApiCatalog::daraa` lists the API without granting access to it.
+ *     If an anonymous user is not permitted to see any of the APIs and a login provider is
+ *     configured, the HTML catalog redirects to the login.
  *     <p>#### Scopes
  *     <p>*OAuth2 Scopes* are an optional additional authorization layer. They are typically used
  *     when access to an API is granted to a third-party application on behalf of a user. Scopes
@@ -157,6 +163,12 @@ import org.immutables.value.Value;
  *     Zugriff auf bestimmte APIs oder Collections einzuschränken, kann ein Suffix zu
  *     Berechtigungsgruppen und Berechtigungen hinzugefügt werden, z.B. `read::daraa` oder
  *     `data:getItems::daraa:AeronauticSrf`.
+ *     <p>#### API-Katalog
+ *     <p>Eine API wird nur im API-Katalog aufgeführt, wenn der Benutzer die Berechtigung
+ *     `discover:getApiCatalog` für diese API besitzt, z.B. über `discover`, `read` oder
+ *     `read::daraa`. Die Berechtigung `discover:getApiCatalog::daraa` führt die API auf, ohne
+ *     Zugriff auf sie zu gewähren. Darf ein anonymer Benutzer keine der APIs sehen und ist ein
+ *     Login-Provider konfiguriert, leitet der HTML-Katalog zum Login weiter.
  *     <p>#### Scopes
  *     <p>*OAuth2 Scopes* sind ein optionaler zusätzlicher Autorisierungs-Layer. Sie werden
  *     typischerweise verwendet wenn einer Fremd-Applikation im Namen eines Users Zugriff auf eine
@@ -281,6 +293,7 @@ public interface ApiSecurity {
           Base.READ,
           GROUP_DISCOVER,
           "access API landing pages, conformance declarations and OpenAPI definitions");
+  String OPERATION_GET_API_CATALOG = "getApiCatalog";
   String GROUP_PUBLIC = "public";
 
   /**
