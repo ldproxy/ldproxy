@@ -9,6 +9,7 @@ package de.ii.ogcapi.foundation.domain;
 
 import com.google.common.base.Splitter;
 import de.ii.ogcapi.foundation.domain.ImmutableApiCatalog.Builder;
+import de.ii.xtraplatform.base.domain.auth.User;
 import de.ii.xtraplatform.entities.domain.EntityDataBuilder;
 import de.ii.xtraplatform.entities.domain.EntityDataDefaultsStore;
 import de.ii.xtraplatform.services.domain.Service;
@@ -16,16 +17,20 @@ import de.ii.xtraplatform.services.domain.ServiceData;
 import de.ii.xtraplatform.services.domain.ServiceListingProvider;
 import de.ii.xtraplatform.values.domain.Identifier;
 import de.ii.xtraplatform.web.domain.URICustomizer;
+import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiExtension {
@@ -33,12 +38,17 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
   protected final I18n i18n;
   protected final EntityDataDefaultsStore defaultsStore;
   protected final ExtensionRegistry extensionRegistry;
+  private final ApiSecurityInfo apiSecurityInfo;
 
   public ApiCatalogProvider(
-      I18n i18n, EntityDataDefaultsStore defaultsStore, ExtensionRegistry extensionRegistry) {
+      I18n i18n,
+      EntityDataDefaultsStore defaultsStore,
+      ExtensionRegistry extensionRegistry,
+      ApiSecurityInfo apiSecurityInfo) {
     this.i18n = i18n;
     this.defaultsStore = defaultsStore;
     this.extensionRegistry = extensionRegistry;
+    this.apiSecurityInfo = apiSecurityInfo;
   }
 
   @Override
@@ -113,7 +123,8 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
       List<ServiceData> services,
       URICustomizer uriCustomizer,
       Optional<Locale> language,
-      Map<String, String> queryParameters)
+      Map<String, String> queryParameters,
+      Optional<Principal> principal)
       throws URISyntaxException {
     final DefaultLinksGenerator linksGenerator = new DefaultLinksGenerator();
     List<String> tags =
@@ -123,6 +134,29 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
             .splitToList(queryParameters.getOrDefault("tags", ""));
     Optional<String> name =
         Optional.ofNullable(queryParameters.get("name")).filter(s -> !s.isBlank());
+    Optional<User> user = principal.filter(User.class::isInstance).map(User.class::cast);
+
+    Map<Boolean, List<ServiceData>> apisByDiscoverable =
+        services.stream()
+            .sorted(Comparator.comparing(ServiceData::getLabel))
+            .collect(Collectors.partitioningBy(api -> isDiscoverable(api, user)));
+    List<ServiceData> discoverableApis = apisByDiscoverable.get(true);
+    List<OgcApiDataV2> restrictedApis =
+        apisByDiscoverable.get(false).stream()
+            .filter(OgcApiDataV2.class::isInstance)
+            .map(OgcApiDataV2.class::cast)
+            .toList();
+
+    // checked before filtering, a filter without matches must not lead to a login
+    if (user.isEmpty() && discoverableApis.isEmpty() && !restrictedApis.isEmpty()) {
+      redirectToLoginOrDenyAccess(restrictedApis, uriCustomizer, queryParameters);
+    }
+
+    List<ServiceData> apis =
+        discoverableApis.stream()
+            .filter(api -> hasName(api, name, language))
+            .filter(api -> hasTags(api, tags))
+            .toList();
 
     ApiMediaType mediaType = getApiMediaType();
     List<ApiMediaType> alternateMediaTypes =
@@ -135,15 +169,7 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
 
     ImmutableApiCatalog.Builder builder =
         getCatalogBuilder(
-            services,
-            language,
-            linksGenerator,
-            uriCustomizer,
-            tags,
-            name,
-            mediaType,
-            alternateMediaTypes,
-            config);
+            apis, language, linksGenerator, uriCustomizer, mediaType, alternateMediaTypes, config);
 
     if (Objects.nonNull(config.getGoogleSiteVerification())) {
       builder.googleSiteVerification(config.getGoogleSiteVerification());
@@ -164,12 +190,10 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
   }
 
   private Builder getCatalogBuilder(
-      List<ServiceData> services,
+      List<ServiceData> apis,
       Optional<Locale> language,
       DefaultLinksGenerator linksGenerator,
       URICustomizer uriCustomizer,
-      List<String> tags,
-      Optional<String> name,
       ApiMediaType mediaType,
       List<ApiMediaType> alternateMediaTypes,
       FoundationConfiguration config)
@@ -187,19 +211,7 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
             linksGenerator.generateLinks(
                 uriCustomizer, mediaType, alternateMediaTypes, i18n, language))
         .apis(
-            services.stream()
-                .sorted(Comparator.comparing(ServiceData::getLabel))
-                .filter(
-                    api ->
-                        name.isEmpty()
-                            || api.getLabel()
-                                .toLowerCase(language.orElse(Locale.ENGLISH))
-                                .contains(name.get().toLowerCase(language.orElse(Locale.ENGLISH))))
-                .filter(
-                    api ->
-                        tags.isEmpty()
-                            || api instanceof OgcApiDataV2
-                                && ((OgcApiDataV2) api).getTags().stream().anyMatch(tags::contains))
+            apis.stream()
                 .map(
                     api -> {
                       try {
@@ -228,5 +240,59 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
                       }
                     })
                 .collect(Collectors.toList()));
+  }
+
+  private static boolean hasName(
+      ServiceData api, Optional<String> name, Optional<Locale> language) {
+    Locale locale = language.orElse(Locale.ENGLISH);
+    return name.isEmpty()
+        || api.getLabel().toLowerCase(locale).contains(name.get().toLowerCase(locale));
+  }
+
+  private static boolean hasTags(ServiceData api, List<String> tags) {
+    return tags.isEmpty()
+        || api instanceof OgcApiDataV2 apiData
+            && apiData.getTags().stream().anyMatch(tags::contains);
+  }
+
+  private boolean isDiscoverable(ServiceData api, Optional<User> user) {
+    return !(api instanceof OgcApiDataV2 apiData) || apiSecurityInfo.isDiscoverable(apiData, user);
+  }
+
+  // like a restricted API, the response is thrown, because the caller only passes on the entity
+  private void redirectToLoginOrDenyAccess(
+      List<OgcApiDataV2> restrictedApis,
+      URICustomizer uriCustomizer,
+      Map<String, String> queryParameters) {
+    List<LoginRedirectHandler> redirectHandlers =
+        extensionRegistry.getExtensionsForType(LoginRedirectHandler.class);
+
+    for (OgcApiDataV2 apiData : restrictedApis) {
+      for (LoginRedirectHandler handler : redirectHandlers) {
+        if (handler.isEnabledFor(apiData, getApiMediaType())) {
+          throw new WebApplicationException(
+              handler.redirect(
+                  apiData,
+                  uriCustomizer.copy().clearParameters().ensureNoTrailingSlash(),
+                  withQueryParameters(uriCustomizer, queryParameters),
+                  getActiveScopes(restrictedApis)));
+        }
+      }
+    }
+
+    throw new NotAuthorizedException(ApiSecurity.AUTHENTICATION_CHALLENGE);
+  }
+
+  private static URICustomizer withQueryParameters(
+      URICustomizer uriCustomizer, Map<String, String> queryParameters) {
+    URICustomizer uri = uriCustomizer.copy();
+    queryParameters.forEach(uri::addParameter);
+    return uri;
+  }
+
+  private Set<String> getActiveScopes(List<OgcApiDataV2> apis) {
+    return apis.stream()
+        .flatMap(apiData -> apiSecurityInfo.getActiveScopes(apiData).keySet().stream())
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 }

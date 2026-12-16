@@ -12,6 +12,7 @@ import com.google.common.collect.ImmutableList;
 import de.ii.ogcapi.foundation.domain.ApiCatalog;
 import de.ii.ogcapi.foundation.domain.ApiCatalogProvider;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
+import de.ii.ogcapi.foundation.domain.ApiSecurityInfo;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
@@ -50,8 +51,11 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
 
   @Inject
   public ApiCatalogProviderHtml(
-      I18n i18n, EntityDataDefaultsStore defaultsStore, ExtensionRegistry extensionRegistry) {
-    super(i18n, defaultsStore, extensionRegistry);
+      I18n i18n,
+      EntityDataDefaultsStore defaultsStore,
+      ExtensionRegistry extensionRegistry,
+      ApiSecurityInfo apiSecurityInfo) {
+    super(i18n, defaultsStore, extensionRegistry, apiSecurityInfo);
   }
 
   private HtmlConfiguration getHtmlConfigurationDefaults() {
@@ -90,7 +94,7 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
       Optional<Principal> user,
       Optional<Locale> language)
       throws URISyntaxException {
-    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters);
+    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters, user);
 
     // TODO: map in caller
     return Response.ok()
