@@ -27,6 +27,8 @@ class McpSdkSpec extends Specification {
 
     static final ObjectMapper MAPPER = new ObjectMapper()
 
+    static final URI API_URI = URI.create("https://example.org/cshapes")
+
     static final Map<String, Object> SCHEMA = [
             type      : "object",
             properties: [
@@ -40,10 +42,15 @@ class McpSdkSpec extends Specification {
     McpStatelessSyncServer server
 
     def setup() {
+        start([])
+    }
+
+    private void start(List<String> allowedOrigins) {
         def jsonMapper = new JacksonMcpJsonMapper(MAPPER)
         transport = HttpServletStatelessServerTransport.builder()
                 .jsonMapper(jsonMapper)
                 .messageEndpoint("/mcp")
+                .httpHeaderValidator(McpServerImpl.originValidator(allowedOrigins, API_URI))
                 .build()
         def tool = new SyncToolSpecification(
                 Tool.builder("collection_countries", SCHEMA).title("Countries").build(),
@@ -134,7 +141,48 @@ class McpSdkSpec extends Specification {
         result.body.result.content[0].text.contains("input validation failed")
     }
 
-    private Map post(Map message) {
+    def 'the origin of the API is the one a browser sends'() {
+        expect:
+        McpServerImpl.origin(URI.create(uri)) == origin
+
+        where:
+        uri                               | origin
+        "https://example.org/cshapes"     | "https://example.org"
+        "HTTPS://Example.ORG:443/cshapes" | "https://example.org"
+        "http://localhost:7080/cshapes"   | "http://localhost:7080"
+        "http://localhost:80/cshapes"     | "http://localhost"
+        "https://example.org:8443/a/b"    | "https://example.org:8443"
+    }
+
+    def 'a request is accepted from web pages of the API itself and of the configured origins'() {
+        given:
+        server.close()
+        start(allowedOrigins)
+
+        expect:
+        post(initialize(), origin == null ? [:] : [Origin: origin]).status == status
+
+        where:
+        allowedOrigins                                | origin                  | status
+        []                                            | null                    | 200
+        []                                            | "https://example.org"   | 200
+        []                                            | "https://evil.example"  | 403
+        ["https://app.example", "http://localhost:*"] | "https://app.example"   | 200
+        ["https://app.example", "http://localhost:*"] | "http://localhost:3000" | 200
+        ["https://app.example", "http://localhost:*"] | "http://localhost"      | 200
+        ["https://app.example", "http://localhost:*"] | "https://example.org"   | 200
+        ["https://app.example", "http://localhost:*"] | "https://evil.example"  | 403
+        ["*"]                                         | "https://evil.example"  | 200
+    }
+
+    private static Map initialize() {
+        [jsonrpc: "2.0", id: 1, method: "initialize", params: [
+                protocolVersion: "2025-11-25",
+                capabilities   : [:],
+                clientInfo     : [name: "spec", version: "1.0.0"]]]
+    }
+
+    private Map post(Map message, Map<String, String> extraHeaders = [:]) {
         byte[] bytes = MAPPER.writeValueAsBytes(message)
         def input = new ByteArrayInputStream(bytes)
         def servletInput = new ServletInputStream() {
@@ -153,7 +201,7 @@ class McpSdkSpec extends Specification {
             @Override
             int read(byte[] b, int off, int len) { input.read(b, off, len) }
         }
-        def headers = [Accept: "application/json, text/event-stream", "Content-Type": "application/json"]
+        def headers = [Accept: "application/json, text/event-stream", "Content-Type": "application/json"] + extraHeaders
 
         HttpServletRequest request = Stub()
         request.getRequestURI() >> "/test/mcp"
@@ -162,7 +210,7 @@ class McpSdkSpec extends Specification {
         request.getCharacterEncoding() >> "UTF-8"
         request.getContentType() >> headers."Content-Type"
         request.getHeader("Accept") >> headers.Accept
-        request.getHeaderNames() >> Collections.enumeration(headers.keySet())
+        request.getHeaderNames() >> { Collections.enumeration(headers.keySet()) }
         request.getHeaders(_ as String) >> { String name -> Collections.enumeration([headers[name]]) }
         request.getInputStream() >> servletInput
 
@@ -170,7 +218,7 @@ class McpSdkSpec extends Specification {
         def status = 0
         def response = [
                 setStatus           : { int code -> status = code },
-                sendError           : { int code -> status = code },
+                sendError           : { int code, String reason = null -> status = code },
                 setContentType      : { String type -> },
                 setCharacterEncoding: { String encoding -> },
                 getWriter           : { new PrintWriter(body) }

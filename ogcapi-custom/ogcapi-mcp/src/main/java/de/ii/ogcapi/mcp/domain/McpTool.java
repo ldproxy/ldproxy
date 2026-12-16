@@ -47,7 +47,10 @@ public interface McpTool {
   @JsonIgnore
   List<OgcApiQueryParameter> getQueryParameters();
 
-  /** The operation of the API that the tool executes. */
+  /**
+   * The operation of the API that the tool executes; a call requires the same permissions as a
+   * request to the operation.
+   */
   @JsonIgnore
   Optional<ApiOperation> getOperation();
 }
