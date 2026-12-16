@@ -39,26 +39,29 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 /**
  * @title exclude-properties
  * @endpoints Features, Feature, Vector Tile
  * @langEn The properties that should be excluded for each feature. The parameter value is a
- *     comma-separated list of property names. By default, all feature properties with a value are
- *     returned, except the properties with the role `AUXILIARY` in the feature schema or, if set,
- *     the properties in `defaultExcludedProperties`; this default does not apply to vector tiles.
- *     An empty value excludes no properties. The feature id cannot be excluded. The parameter must
- *     not be used together with the "properties" parameter; if "properties" is set, the default
- *     does not apply.
+ *     comma-separated list of property names. The name of an object excludes the whole object, a
+ *     path such as `address.street` excludes only that member of the object. By default, all
+ *     feature properties with a value are returned, except the properties with the role `AUXILIARY`
+ *     in the feature schema or, if set, the properties in `defaultExcludedProperties`; this default
+ *     does not apply to vector tiles. An empty value excludes no property. In formats with a
+ *     separate feature identifier, for example GeoJSON or GML, the identifier is always included.
+ *     The parameter must not be used together with the "properties" parameter; if "properties" is
+ *     set, the default does not apply.
  * @langDe Die Eigenschaften, die für jedes Feature ausgeschlossen werden sollen. Der Parameterwert
- *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Standardmäßig werden alle
- *     Feature-Eigenschaften mit einem Wert zurückgegeben, außer den Eigenschaften mit der Rolle
- *     `AUXILIARY` im Feature-Schema oder, falls angegeben, den Eigenschaften in
+ *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts schließt das
+ *     ganze Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
+ *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben, außer den Eigenschaften mit
+ *     der Rolle `AUXILIARY` im Feature-Schema oder, falls angegeben, den Eigenschaften in
  *     `defaultExcludedProperties`; dieser Standard gilt nicht für Vektorkacheln. Ein leerer Wert
- *     schließt keine Eigenschaften aus. Die Feature-Id kann nicht ausgeschlossen werden. Der
- *     Parameter darf nicht zusammen mit dem Parameter "properties" verwendet werden; ist
- *     "properties" angegeben, gilt der Standard nicht.
+ *     schließt keine Eigenschaft aus. In Formaten mit einem eigenen Feature-Identifikator, zum
+ *     Beispiel GeoJSON oder GML, ist dieser immer enthalten. Der Parameter darf nicht zusammen mit
+ *     dem Parameter "properties" verwendet werden; ist "properties" angegeben, gilt der Standard
+ *     nicht.
  */
 @Singleton
 @AutoBind
@@ -91,7 +94,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. By default, the properties in the default value of the parameter are excluded; an empty value excludes no properties. The feature id cannot be excluded. The parameter must not be used together with the 'properties' parameter; if 'properties' is set, the default does not apply.";
+    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, the properties in the default value of the parameter are excluded; an empty value excludes no property. In formats with a separate feature identifier, for example GeoJSON or GML, the identifier is always included. The parameter must not be used together with the 'properties' parameter; if 'properties' is set, the default does not apply.";
   }
 
   @Override
@@ -112,25 +115,13 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
         .computeIfAbsent("*", ignore -> new ArraySchema().items(new StringSchema().minLength(1)));
   }
 
-  // the feature id cannot be excluded
-  private List<String> getExcludablePropertyNames(OgcApiDataV2 apiData, String collectionId) {
-    Optional<String> idProperty =
-        Optional.ofNullable(apiData.getCollections().get(collectionId))
-            .flatMap(collectionData -> providers.getFeatureSchema(apiData, collectionData))
-            .flatMap(FeatureSchema::getIdProperty)
-            .map(FeatureSchema::getFullPathAsString);
-    return schemaInfo.getPropertyNames(apiData, collectionId, true, false).stream()
-        .filter(name -> idProperty.map(id -> !id.equals(name)).orElse(true))
-        .toList();
-  }
-
   /**
    * The properties that are excluded if a request sets neither this parameter nor "properties": the
    * properties in {@code defaultExcludedProperties} or, if none are set, the properties with the
    * role {@code AUXILIARY}.
    */
   List<String> getDefaultExcludedProperties(OgcApiDataV2 apiData, String collectionId) {
-    List<String> excludable = getExcludablePropertyNames(apiData, collectionId);
+    List<String> excludable = schemaInfo.getPropertyNames(apiData, collectionId, true, false, true);
     List<String> configured =
         apiData
             .getExtension(ProjectionsConfiguration.class, collectionId)
@@ -170,7 +161,9 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
                   new ArraySchema()
                       .items(
                           new StringSchema()
-                              ._enum(getExcludablePropertyNames(apiData, collectionId)));
+                              ._enum(
+                                  schemaInfo.getPropertyNames(
+                                      apiData, collectionId, true, false, true)));
               List<String> defaultExcluded = getDefaultExcludedProperties(apiData, collectionId);
               if (!defaultExcluded.isEmpty()) {
                 schema.setDefault(defaultExcluded);
@@ -233,19 +226,21 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
             () -> getDefaultExcludedProperties(apiData, collectionData.getId()))
         .ifPresent(
             excludeProperties -> {
-              schemaInfo.getPropertyNames(apiData, collectionData.getId(), true, false).stream()
-                  .filter(propertyName -> !excludeProperties.contains(propertyName))
-                  .forEach(queryBuilder::addFields);
+              // the selection is expressed by the properties that are not excluded, the enclosing
+              // objects then only contain the remaining members
+              List<String> selected =
+                  SelectableProperties.remaining(
+                      schemaInfo.getPropertyNames(apiData, collectionData.getId(), true, false),
+                      excludeProperties);
+              queryBuilder.fields(
+                  SelectableProperties.orOnlyId(
+                      selected, providers, apiData, collectionData.getId()));
 
               if (LOGGER.isTraceEnabled()) {
                 LOGGER.trace(
                     "Excluded properties: {}; selected properties: {}",
                     String.join(", ", excludeProperties),
-                    schemaInfo
-                        .getPropertyNames(apiData, collectionData.getId(), true, false)
-                        .stream()
-                        .filter(propertyName -> !excludeProperties.contains(propertyName))
-                        .collect(Collectors.joining(", ")));
+                    String.join(", ", selected));
               }
             });
   }
@@ -277,8 +272,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
                   .map(Map::keySet)
                   .ifPresent(
                       keys ->
-                          keys.stream()
-                              .filter(propertyName -> !excludeProperties.contains(propertyName))
+                          SelectableProperties.remaining(keys, excludeProperties)
                               .forEach(userParametersBuilder::addFields));
             });
   }

@@ -54,7 +54,7 @@ class MockWaitingProcessorSpec extends Specification {
 
     private static Job job() {
         new Job("job-1", OapJob.kind("WaitingProcess"), null, null, null, null, null, null, null, [], [:], null, null,
-                [:], [:], Optional.empty(), Optional.empty(), [], [], Optional.empty(), Optional.empty())
+                [:], [:], Optional.empty(), Optional.empty(), [], [], Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
     }
 
     private static PartialJob partialJob() {

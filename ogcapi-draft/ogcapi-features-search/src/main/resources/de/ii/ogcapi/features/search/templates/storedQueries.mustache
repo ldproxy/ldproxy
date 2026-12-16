@@ -45,8 +45,11 @@
       const form = document.getElementById(queryId);
       if (form.reportValidity()) {
         event.preventDefault();
+        // an empty field is left out, so that the parameter takes its default
         const queryUrl = "{{baseUrl}}/" + queryId + "?" + [...new Set([...data.keys()])]
-          .map(param => `${encodeURIComponent(param.replace(queryId + '__',''))}=${data.getAll(param).map(value => encodeURIComponent(value)).join(',')}`)
+          .map(param => [param, data.getAll(param).filter(value => value.trim() !== '')])
+          .filter(([param, values]) => values.length > 0)
+          .map(([param, values]) => `${encodeURIComponent(param.replace(queryId + '__',''))}=${values.map(value => encodeURIComponent(value)).join(',')}`)
           .join('&');
         window.location.href = queryUrl;
         return false;

@@ -42,6 +42,7 @@ public interface ApiOperation {
   String STATUS_201 = "201";
   String STATUS_202 = "202";
   String STATUS_204 = "204";
+  String STATUS_206 = "206";
 
   enum OperationType {
     RESOURCE,
@@ -597,6 +598,7 @@ public interface ApiOperation {
             .put(410, "Gone")
             .put(412, "Precondition Failed")
             .put(415, "Unsupported Media Type")
+            .put(416, "Range Not Satisfiable")
             .put(422, "Unprocessable Entity")
             .put(428, "Precondition Required")
             .build();

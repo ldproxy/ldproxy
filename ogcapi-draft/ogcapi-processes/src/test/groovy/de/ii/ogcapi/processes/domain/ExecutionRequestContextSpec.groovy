@@ -27,7 +27,7 @@ class ExecutionRequestContextSpec extends Specification {
 
     def 'the job carries the request context of the execution to its steps'() {
         when:
-        def job = OapJob.of('api', process(), execute(), ExecutionRequestContext.ofProfiles(['rel-as-key-title']), [a: 1], 60)
+        def job = OapJob.of('api', process(), execute(), ExecutionRequestContext.ofProfiles(['rel-as-key-title']), [a: 1], 60).toConfiguration()
 
         then:
         ExecutionRequestContext.from(job.context(), MAPPER).profiles == ['rel-as-key-title']
@@ -36,7 +36,7 @@ class ExecutionRequestContextSpec extends Specification {
 
     def 'a job without a request context has none'() {
         when:
-        def job = OapJob.of('api', process(), execute(), [a: 1], 60)
+        def job = OapJob.of('api', process(), execute(), [a: 1], 60).toConfiguration()
 
         then:
         ExecutionRequestContext.from(job.context(), MAPPER) == ExecutionRequestContext.NONE

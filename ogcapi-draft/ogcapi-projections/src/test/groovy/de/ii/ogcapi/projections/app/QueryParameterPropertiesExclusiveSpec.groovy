@@ -22,7 +22,7 @@ import spock.lang.Specification
  */
 class QueryParameterPropertiesExclusiveSpec extends Specification {
 
-    QueryParameterProperties properties = new QueryParameterProperties(Stub(SchemaInfo), Stub(SchemaValidator))
+    QueryParameterProperties properties = new QueryParameterProperties(Stub(SchemaInfo), Stub(SchemaValidator), Stub(FeaturesCoreProviders))
     QueryParameterExcludeProperties excludeProperties = new QueryParameterExcludeProperties(Stub(SchemaInfo), Stub(SchemaValidator), Stub(FeaturesCoreProviders))
 
     QueryParameterSet evaluate(Map<String, String> query) {
@@ -75,12 +75,20 @@ class QueryParameterPropertiesExclusiveSpec extends Specification {
         thrown(IllegalArgumentException)
     }
 
-    def 'the schema of exclude-properties allows an empty list, the schema of properties does not'() {
+    def 'an empty properties is accepted as an empty list'() {
+        when:
+        def withEmpty = evaluate(['properties': ''])
+
+        then:
+        withEmpty.getValue(properties) == Optional.of([])
+    }
+
+    def 'the schemas of both parameters allow an empty list'() {
         given:
         def apiData = Stub(OgcApiDataV2)
 
         expect:
         excludeProperties.getSchema(apiData).getMinItems() == null
-        properties.getSchema(apiData).getMinItems() == 1
+        properties.getSchema(apiData).getMinItems() == null
     }
 }

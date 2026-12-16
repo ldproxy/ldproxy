@@ -34,8 +34,8 @@ import de.ii.ogcapi.processes.domain.model.OgcSchema;
 import de.ii.ogcapi.processes.domain.model.ProcessData;
 import de.ii.xtralink.jobs.Identifiers.Status;
 import de.ii.xtralink.jobs.Job;
-import de.ii.xtralink.jobs.JobConfiguration;
 import de.ii.xtraplatform.base.domain.Jackson;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.Jobs;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -98,8 +98,7 @@ public class ProcessesExecutorImpl implements ProcessesExecutor {
     }
 
     // Create job
-    JobConfiguration oapJob =
-        OapJob.of(apiId, process, executeRequest, requestContext, inputs, 3600);
+    JobDefinition oapJob = OapJob.of(apiId, process, executeRequest, requestContext, inputs, 3600);
 
     // Push it and wait for its results
     Job job = jobs.push(oapJob);
@@ -187,8 +186,7 @@ public class ProcessesExecutorImpl implements ProcessesExecutor {
                             ImmutableAsyncSubscriber.copyOf(subscriber)
                                 .withMaxRetries(callbackRetries(subscriber, callbackRetries))))
             .orElse(executeRequest);
-    JobConfiguration oapJob =
-        OapJob.of(apiId, process, request, requestContext, inputs, ttlSeconds);
+    JobDefinition oapJob = OapJob.of(apiId, process, request, requestContext, inputs, ttlSeconds);
 
     // Put job with callbacks in queue
     Job job = jobs.push(oapJob, asyncCallbacks);

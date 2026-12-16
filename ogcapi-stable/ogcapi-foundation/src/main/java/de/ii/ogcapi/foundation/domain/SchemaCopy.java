@@ -24,12 +24,14 @@ public final class SchemaCopy {
    * the deserializer would turn a subschema without a type, for example an alternative that only
    * restricts the number of items of an array, into an object schema.
    */
+  @SuppressWarnings({"unchecked", "rawtypes"})
   public static Schema<?> shallow(Schema<?> schema) {
-    Schema<?> copy = Json.mapper().convertValue(schema, Schema.class);
+    Schema copy = Json.mapper().convertValue(schema, schema.getClass());
+    copy.setType(schema.getType());
+    copy.setNot(schema.getNot());
     copy.setItems(schema.getItems());
     copy.setProperties(schema.getProperties());
     copy.setAdditionalProperties(schema.getAdditionalProperties());
-    copy.setNot(schema.getNot());
     copy.setAllOf(schema.getAllOf());
     copy.setAnyOf(schema.getAnyOf());
     copy.setOneOf(schema.getOneOf());

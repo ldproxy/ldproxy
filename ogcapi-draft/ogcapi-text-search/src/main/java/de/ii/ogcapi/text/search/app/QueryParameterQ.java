@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -60,6 +61,9 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
     implements FeatureQueryParameter, TypedQueryParameter<Cql2Expression>, ConformanceClass {
 
   private static final String PARAMETER_Q = "q";
+  private static final Pattern WHITE_SPACE = Pattern.compile("\\s+");
+  // a search term has at least one character that is not white space
+  private static final String SEARCH_TERM_PATTERN = "\\S";
 
   private final Schema<?> baseSchema;
   private final SchemaValidator schemaValidator;
@@ -67,7 +71,8 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
   @Inject
   public QueryParameterQ(SchemaValidator schemaValidator, Cql cql) {
     this.schemaValidator = schemaValidator;
-    this.baseSchema = new ArraySchema().items(new StringSchema());
+    this.baseSchema =
+        new ArraySchema().items(new StringSchema().pattern(SEARCH_TERM_PATTERN)).minItems(1);
   }
 
   @Override
@@ -94,10 +99,12 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
             .map(Set::copyOf)
             .orElse(ImmutableSet.of());
 
-    // an empty value is a single empty search term
     return qToCql(
         textSearchProperties,
-        value.isBlank() ? List.of(value.trim()) : ListParameterValues.split(value));
+        ListParameterValues.split(value).stream()
+            .filter(term -> !term.isBlank())
+            .map(QueryParameterQ::normalizeWhiteSpace)
+            .toList());
   }
 
   @Override
@@ -107,7 +114,7 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "General text search in multiple text properties of the data. Separate search terms by comma."
+    return "General text search in multiple text properties of the data. Separate search terms by comma. "
         + "If at least one of the search terms is included in an item, it is included in the result set.";
   }
 
@@ -122,6 +129,13 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
         apiData.getCollections().get(collectionId),
         TextSearchConfiguration.class,
         config -> !config.getProperties().isEmpty());
+  }
+
+  @Override
+  public boolean isEnabledForApi(OgcApiDataV2 apiData) {
+    // the conformance classes are only declared, if a collection supports the parameter
+    return apiData.getCollections().keySet().stream()
+        .anyMatch(collectionId -> isEnabledForApi(apiData, collectionId));
   }
 
   @Override
@@ -175,10 +189,17 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
             .collect(Collectors.toUnmodifiableList()));
   }
 
+  // a run of white space in a search term counts as a single space
+  private static String normalizeWhiteSpace(String qValue) {
+    return WHITE_SPACE.matcher(qValue).replaceAll(" ");
+  }
+
   private Like qToLike(String qField, String qValue) {
+    // the search term is matched literally, so the characters that are special in a LIKE pattern
+    // have to be escaped; only the enclosing wildcards are pattern characters
     return Like.ofFunction(
         Function.of("lower", ImmutableList.of(Property.of(qField))),
-        ScalarLiteral.of("%" + qValue.toLowerCase(Locale.ROOT) + "%"));
+        ScalarLiteral.of("%" + Like.escapePattern(qValue.toLowerCase(Locale.ROOT)) + "%"));
   }
 
   @Override

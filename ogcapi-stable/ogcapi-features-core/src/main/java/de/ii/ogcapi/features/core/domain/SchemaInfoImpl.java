@@ -183,13 +183,25 @@ public class SchemaInfoImpl implements SchemaInfo {
   @Override
   public List<String> getPropertyNames(
       OgcApiDataV2 apiData, String collectionId, boolean withSpatial, boolean withArrayBrackets) {
+    return getPropertyNames(apiData, collectionId, withSpatial, withArrayBrackets, false);
+  }
+
+  @Override
+  public List<String> getPropertyNames(
+      OgcApiDataV2 apiData,
+      String collectionId,
+      boolean withSpatial,
+      boolean withArrayBrackets,
+      boolean withObjects) {
     Optional<FeatureSchema> schema =
         providers.getFeatureSchema(apiData, apiData.getCollections().get(collectionId));
     if (schema.isEmpty()) return ImmutableList.of();
 
     return schema.get().accept(new WithTransformationsApplied()).getProperties().stream()
         .filter(featureProperty -> !featureProperty.isSpatial() || withSpatial)
-        .map(featureProperty -> getPropertyNames(featureProperty, "", withArrayBrackets, false))
+        .map(
+            featureProperty ->
+                getPropertyNames(featureProperty, "", withArrayBrackets, withObjects))
         .flatMap(List::stream)
         .collect(Collectors.toList());
   }

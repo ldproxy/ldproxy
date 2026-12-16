@@ -17,7 +17,6 @@ import de.ii.ogcapi.foundation.domain.OgcApiBackgroundTask;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.tiles3d.domain.Tile3dProviders;
 import de.ii.ogcapi.tiles3d.domain.Tiles3dConfiguration;
-import de.ii.xtralink.jobs.JobConfiguration;
 import de.ii.xtraplatform.base.domain.LogContext;
 import de.ii.xtraplatform.base.domain.resiliency.OptionalCapability;
 import de.ii.xtraplatform.base.domain.resiliency.VolatileRegistry;
@@ -32,6 +31,7 @@ import de.ii.xtraplatform.tiles3d.domain.ImmutableTile3dGenerationParameters;
 import de.ii.xtraplatform.tiles3d.domain.Tile3dGenerationParameters;
 import de.ii.xtraplatform.tiles3d.domain.Tile3dProvider;
 import de.ii.xtraplatform.tiles3d.domain.Tile3dSeedingJob;
+import de.ii.xtraplatform.xtralink.domain.JobDefinition;
 import de.ii.xtraplatform.xtralink.domain.Jobs;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -229,7 +229,7 @@ public class Seeding implements OgcApiBackgroundTask, WithChangeListeners {
     jobs.push(getJobSet(api, tileProvider, reseed));
   }
 
-  private JobConfiguration getJobSet(OgcApi api, Tile3dProvider tileProvider, boolean reseed) {
+  private JobDefinition getJobSet(OgcApi api, Tile3dProvider tileProvider, boolean reseed) {
     return getJobSet(api, tileProvider, reseed, Optional.empty(), Optional.empty());
   }
 
@@ -240,7 +240,7 @@ public class Seeding implements OgcApiBackgroundTask, WithChangeListeners {
         .filter(Tiles3dConfiguration::isEnabled);
   }
 
-  private JobConfiguration getJobSet(
+  private JobDefinition getJobSet(
       OgcApi api,
       Tile3dProvider tileProvider,
       boolean reseed,

@@ -10,6 +10,7 @@ package de.ii.ogcapi.features.search.app
 import de.ii.ogcapi.features.search.domain.QueryExpression
 import de.ii.xtraplatform.cql.domain.Eq
 import de.ii.xtraplatform.cql.domain.InResultSet
+import de.ii.xtraplatform.cql.domain.InResultSetByGeometry
 import de.ii.xtraplatform.cql.domain.InResultSetByKey
 import de.ii.xtraplatform.cql.domain.Property
 import de.ii.xtraplatform.cql.domain.ScalarLiteral
@@ -260,6 +261,87 @@ class ResultSetSpec extends Specification {
 
         then:
         thrown Exception
+    }
+
+    def 'a query expression can select features by the geometries of a result set'() {
+        given:
+        String json = """
+        {
+            "queries": [
+                {
+                    "collections": [ "ax_flurstueck" ],
+                    "filter": { "op": "=", "args": [ { "property": "gemarkung" }, "054301" ] },
+                    "resultSets": { "fs": {} },
+                    "resultSetOnly": true
+                },
+                {
+                    "collections": [ "ax_gebaeude" ],
+                    "filter": {
+                        "op": "inResultSetByGeometry",
+                        "args": [ { "property": "position" }, "fs", { "tolerance": 0.02 } ]
+                    }
+                }
+            ]
+        }
+        """
+
+        when:
+        QueryExpression query = QueryExpression.of(new ByteArrayInputStream(json.getBytes("UTF-8")))
+        def filter = query.getQueries().get(1).getFilter().get()
+
+        then:
+        filter instanceof InResultSetByGeometry
+        ((InResultSetByGeometry) filter).getSetName() == "fs"
+        ((InResultSetByGeometry) filter).getTolerance() == 0.02d
+    }
+
+    def 'the resolver attaches the producer of a spatial result set and keeps the options'() {
+        given:
+        def producerFilter = Eq.of(Property.of("gemarkung"), ScalarLiteral.of("054301"))
+        def resultSets = [
+                "fs": new ResultSetResolver.ResolvedResultSet("ax_flurstueck", Optional.of(producerFilter),
+                        Optional.empty(), [:])
+        ]
+        def filter = InResultSetByGeometry.of(Property.of("position"), "fs", 0.02d, Optional.of("position"))
+
+        when:
+        def resolved = (InResultSetByGeometry) filter.accept(new ResultSetResolver(resultSets))
+
+        then:
+        resolved.getProducerType() == Optional.of("ax_flurstueck")
+        resolved.getProducerFilter() == Optional.of(producerFilter)
+        resolved.getTolerance() == 0.02d
+        resolved.getProducerGeometry() == Optional.of("position")
+        resolved.getArgs() == filter.getArgs()
+    }
+
+    def 'only a set of the selected features can be consumed by geometry'() {
+        given:
+        def resultSets = [
+                "flst"       : new ResultSetResolver.ResolvedResultSet("ax_gebaeude", Optional.empty(),
+                        Optional.of("gehoertZu"), [:]),
+                "fs_gemeinde": new ResultSetResolver.ResolvedResultSet("ax_flurstueck", Optional.empty(),
+                        Optional.empty(), [land: "gmd_lan"])
+        ]
+
+        when:
+        InResultSetByGeometry.of("position", setName).accept(new ResultSetResolver(resultSets))
+
+        then:
+        def e = thrown BadRequestException
+        e.message.contains("is not a set of the selected features")
+
+        where:
+        setName << ["flst", "fs_gemeinde"]
+    }
+
+    def 'an unknown spatial result set is rejected'() {
+        when:
+        InResultSetByGeometry.of("position", "fs").accept(new ResultSetResolver([:]))
+
+        then:
+        def e = thrown BadRequestException
+        e.message.contains("no such result set")
     }
 
     def 'other filters pass through the resolver unchanged'() {

@@ -18,6 +18,7 @@ import de.ii.ogcapi.foundation.domain.I18n
 import de.ii.ogcapi.foundation.domain.QueryParameterSet
 import de.ii.ogcapi.foundation.domain.TypedClientErrorException
 import de.ii.xtralink.jobs.Identifiers.Status
+import jakarta.ws.rs.ClientErrorException
 import jakarta.ws.rs.NotAcceptableException
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
@@ -25,7 +26,13 @@ import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.StreamingOutput
 import org.glassfish.jersey.internal.MapPropertiesDelegate
 import org.glassfish.jersey.server.ContainerRequest
+import de.ii.ogcapi.foundation.domain.ImmutableStoredContent
+import de.ii.ogcapi.foundation.domain.StoredContent
 import spock.lang.Specification
+
+import java.nio.file.Path
+
+import java.time.Instant
 
 class JobQueriesHandlerImplSpec extends Specification {
 
@@ -150,6 +157,123 @@ class JobQueriesHandlerImplSpec extends Specification {
         e.type == "https://www.opengis.net/def/exceptions/ogcapi-processes-1/1.0/invalid-query-parameter-value"
     }
 
+    static final byte[] STORED = (0..99).collect { (byte) it } as byte[]
+    static final Instant WRITTEN = Instant.ofEpochMilli(1_781_165_928_919L)
+
+    static final StoredContent STORED_CONTENT = ImmutableStoredContent.of(
+            Path.of("job-1.json"), 100L, Optional.of(WRITTEN), { new ByteArrayInputStream(STORED) } as StoredContent.Source)
+    static final String TAG = STORED_CONTENT.entityTag.value
+
+    private static AsyncJobs.ResultDocument stored() {
+        ImmutableResultDocument.of(GEO_JSON, { OutputStream out -> out.write(STORED) } as StreamingOutput)
+                .withStoredContent(STORED_CONTENT)
+    }
+
+    def "a stored result document has its length, validators and accepts byte ranges"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        Response response = results("*/*", [:])
+
+        then:
+        response.status == 200
+        response.getHeaderString(HttpHeaders.CONTENT_LENGTH) == "100"
+        response.getHeaderString("Accept-Ranges") == "bytes"
+        response.entityTag.value == TAG
+        response.lastModified == Date.from(WRITTEN)
+        bytes(response) == STORED
+    }
+
+    def "a part of a stored result document is returned for Range '#range'"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        Response response = results("*/*", [Range: range])
+
+        then:
+        response.status == 206
+        response.getHeaderString("Content-Range") == contentRange
+        response.getHeaderString(HttpHeaders.CONTENT_ENCODING) == "identity"
+        response.getHeaderString(HttpHeaders.CONTENT_LENGTH) == length
+        bytes(response) == STORED[first..last] as byte[]
+
+        where:
+        range          || contentRange       | length | first | last
+        "bytes=10-19"  || "bytes 10-19/100"  | "10"   | 10    | 19
+        "bytes=95-"    || "bytes 95-99/100"  | "5"    | 95    | 99
+        "bytes=-3"     || "bytes 97-99/100"  | "3"    | 97    | 99
+    }
+
+    def "a range beyond a stored result document is not satisfiable"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        results("*/*", [Range: "bytes=100-"])
+
+        then:
+        ClientErrorException e = thrown()
+        e.response.status == 416
+        e.response.getHeaderString("Content-Range") == "bytes */100"
+    }
+
+    def "the whole stored result document is returned when If-Range names another document"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        Response response = results("*/*", [Range: "bytes=10-19", "If-Range": '"another"'])
+
+        then:
+        response.status == 200
+        response.getHeaderString(HttpHeaders.CONTENT_LENGTH) == "100"
+        bytes(response) == STORED
+    }
+
+    def "a part is returned when If-Range names the stored result document"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        Response response = results("*/*", [Range: "bytes=10-19", "If-Range": "\"${TAG}\"".toString()])
+
+        then:
+        response.status == 206
+        response.getHeaderString("Content-Range") == "bytes 10-19/100"
+    }
+
+    def "a stored result document that the client has is not modified"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored())
+
+        when:
+        Response response = results("*/*", ["If-None-Match": "\"${TAG}\"".toString()])
+
+        then:
+        response.status == 304
+    }
+
+    def "the reason of a failure accepts no byte ranges"() {
+        given:
+        jobs.getResultDocument("job-1") >> Optional.of(stored().withStatus(422))
+
+        when:
+        Response response = results("*/*", [Range: "bytes=10-19"])
+
+        then:
+        response.status == 422
+        response.getHeaderString("Accept-Ranges") == null
+        response.getHeaderString("Content-Range") == null
+    }
+
+    private static byte[] bytes(Response response) {
+        def out = new ByteArrayOutputStream()
+        ((StreamingOutput) response.entity).write(out)
+        out.toByteArray()
+    }
+
     private ApiRequestContext requestContext(String accept, Map<String, Object> typedValues) {
         QueryParameterSet parameters = Stub() {
             getTypedValues() >> typedValues
@@ -164,8 +288,12 @@ class JobQueriesHandlerImplSpec extends Specification {
     }
 
     private Response results(String accept) {
+        results(accept, [:])
+    }
+
+    private Response results(String accept, Map<String, String> headers) {
         ApiRequestContext requestContext = Stub() {
-            getRequest() >> Optional.of(request(accept))
+            getRequest() >> Optional.of(request(accept, headers))
             getMediaType() >> JobResultsFormatAny.MEDIA_TYPE
             getAlternateMediaTypes() >> []
             getLanguage() >> Optional.empty()
@@ -174,6 +302,10 @@ class JobQueriesHandlerImplSpec extends Specification {
     }
 
     private static ContainerRequest request(String accept) {
+        request(accept, [:])
+    }
+
+    private static ContainerRequest request(String accept, Map<String, String> headers) {
         def request = new ContainerRequest(
                 URI.create("http://localhost/"),
                 URI.create("http://localhost/api/jobs/job-1/results"),
@@ -182,6 +314,7 @@ class JobQueriesHandlerImplSpec extends Specification {
                 new MapPropertiesDelegate(),
                 null)
         request.header(HttpHeaders.ACCEPT, accept)
+        headers.each { name, value -> request.header(name, value) }
         request
     }
 }

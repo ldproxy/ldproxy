@@ -70,6 +70,22 @@ import java.util.Optional;
  *     the parts are matched by name and their order does not matter. Every part of the key must be
  *     a property on the main table of the feature type, on both sides. The predicate has no
  *     CQL2-Text encoding and can only be used in a query expression.
+ * - A result set of the selected features (declared without "values" and "key") can also be
+ *     consumed by geometry with the CQL2 predicate `{"op": "inResultSetByGeometry", "args": [ {
+ *     "property": "..." }, "name", { "tolerance": 0.02 } ]}`. It selects the features whose
+ *     geometry meets the geometry of at least one feature in the result set within the tolerance;
+ *     "in" does not mean that the feature lies within the selected features. With a tolerance
+ *     greater than 0, a feature with an area geometry is selected if it reaches more than the
+ *     tolerance into a member geometry (it intersects the member geometry shrunk by the
+ *     tolerance), and a feature with a point or line geometry if its distance to a member geometry
+ *     is at most the tolerance; touching neighbours and sliver overlaps along shared boundaries are
+ *     thus not selected. With the tolerance 0 (the default), every feature whose geometry
+ *     intersects a member geometry is selected, including those that only touch it. The tolerance
+ *     is in the units of the storage CRS. The option "geometry" names the geometry property of the
+ *     features in the result set, the default is their primary geometry. Both geometry
+ *     properties must be on the main table of their feature type. The predicate has no CQL2-Text
+ *     encoding and can only be used in a query expression; it is supported by SQL feature
+ *     providers with PostgreSQL/PostGIS, GeoPackage or GeoParquet.
  * - With "resultSetOnly": true, a query only declares its result sets; it contributes no
  *     features to the response and is excluded from "numberMatched" and "numberReturned".
  *     </code>
@@ -201,6 +217,7 @@ import java.util.Optional;
  * - Der Wert von "resultSets" ist ein Objekt, das benannte Result-Sets deklariert. Jeder Wert ist ein Objekt: Ist es leer, besteht das Result-Set aus den IDs der von der Abfrage selektierten Features; mit einem Member "values", das eine Eigenschaft benennt, besteht es aus den IDs, die von dieser Eigenschaft der selektierten Features referenziert werden. "resultSet" mit einem Namen ist eine Kurzform für ein einzelnes Result-Set der selektierten IDs. Mit einem Member "key" statt dessen besteht das Result-Set aus zusammengesetzten Schlüsseln: je Schlüsselteil ein Member, das den Namen des Teils auf die Eigenschaft der abgefragten Collection abbildet, die ihn enthält. Ein Result-Set hat entweder "values" oder "key", nicht beides.
  * - Eine spätere Abfrage kann Features selektieren, die mit einem Result-Set in Beziehung stehen, und zwar mit dem CQL2-Prädikat `{"op": "inResultSet", "args": [ { "property": "..." }, "name" ]}` in ihrem "filter". Das Prädikat verhält sich wie ein IN-Ausdruck (einzelne Werte) bzw. wie ein A_OVERLAPS-Ausdruck (Arrays) gegen die Objekt-IDs im Result-Set. Ein Result-Set kann nur von Abfragen referenziert werden, die auf die deklarierende Abfrage folgen.
  * - Ein Result-Set mit zusammengesetztem Schlüssel wird mit dem CQL2-Prädikat `{"op": "inResultSetByKey", "args": [ { "<teil>": { "property": "..." }, ... }, "name" ]}` konsumiert. Der Schlüssel benennt dieselben Teile wie die deklarierende Abfrage und bildet jeden auf die Eigenschaft dieser Collection ab, die ihn enthält; die Teile werden also über den Namen zugeordnet, ihre Reihenfolge spielt keine Rolle. Jeder Schlüsselteil muss auf beiden Seiten eine Eigenschaft der Haupttabelle der Objektart sein. Das Prädikat hat keine CQL2-Text-Kodierung und ist nur in einer Query Expression verwendbar.
+ * - Ein Result-Set der selektierten Features (deklariert ohne "values" und "key") kann auch über die Geometrie konsumiert werden, und zwar mit dem CQL2-Prädikat `{"op": "inResultSetByGeometry", "args": [ { "property": "..." }, "name", { "tolerance": 0.02 } ]}`. Es selektiert die Features, deren Geometrie die Geometrie mindestens eines Features im Result-Set innerhalb der Toleranz trifft; "in" bedeutet nicht, dass das Feature innerhalb der selektierten Features liegt. Bei einer Toleranz größer 0 wird ein Feature mit Flächengeometrie selektiert, wenn es mehr als die Toleranz in eine Geometrie des Result-Sets hineinreicht (es schneidet die um die Toleranz verkleinerte Geometrie), und ein Feature mit Punkt- oder Liniengeometrie, wenn sein Abstand zu einer Geometrie des Result-Sets höchstens die Toleranz beträgt; nur berührende Nachbarn und schmale Überlappungen entlang gemeinsamer Grenzen werden damit nicht selektiert. Bei der Toleranz 0 (Standard) wird jedes Feature selektiert, dessen Geometrie eine Geometrie des Result-Sets schneidet, auch wenn es sie nur berührt. Die Toleranz ist in den Einheiten des Speicher-Koordinatenreferenzsystems angegeben. Die Option "geometry" benennt die Geometrieeigenschaft der Features im Result-Set, Standard ist ihre primäre Geometrie. Beide Geometrieeigenschaften müssen auf der Haupttabelle ihrer Objektart liegen. Das Prädikat hat keine CQL2-Text-Kodierung, ist nur in einer Query Expression verwendbar und wird von SQL-Feature-Providern mit PostgreSQL/PostGIS, GeoPackage oder GeoParquet unterstützt.
  * - Mit "resultSetOnly": true deklariert eine Abfrage nur ihre Result-Sets; sie trägt keine Features zur Antwort bei und wird in "numberMatched" und "numberReturned" nicht berücksichtigt.
  *     </code>
  *     <p>Für mehrere Abfragen:

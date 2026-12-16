@@ -4,7 +4,7 @@
 
 How exactly the software is upgraded depends on your container runtime. The first step is to identify and set the desired [image tag](https://hub.docker.com/r/iide/ldproxy/tags), followed by triggering the actual update.
 
-The releases use semantic versioning, which means for minor and patch versions no further actions are needed and the upgrade should be seamless. For major versions you should make sure that your configuration files are up-to-date (see below) and check the [release notes](https://github.com/interactive-instruments/ldproxy/releases) for breaking changes.
+The releases use semantic versioning, which means for minor and patch versions no further actions are needed and the upgrade should be seamless. For major versions you should make sure that your configuration files are up-to-date (see below) and check the [release notes](https://github.com/ldproxy/ldproxy/releases) for breaking changes.
 
 ## Configuration
 

@@ -28,6 +28,7 @@ import de.ii.ogcapi.common.domain.async.StatusInfoLinksGenerator;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.Link;
 import de.ii.ogcapi.foundation.domain.OgcApi;
+import de.ii.ogcapi.foundation.domain.StoredContent;
 import de.ii.ogcapi.foundation.domain.TypedClientErrorException;
 import de.ii.xtralink.jobs.Identifiers.Status;
 import de.ii.xtralink.jobs.Job;
@@ -195,11 +196,19 @@ public class AsyncJobsImpl implements AsyncJobs, AsyncCallbacks {
           }
         };
 
+    Optional<StoredContent> storedContent;
+    try {
+      storedContent = StoredContent.of(jobStore, path);
+    } catch (IOException e) {
+      throw new IllegalStateException("Could not access the job result " + path, e);
+    }
+
     return Optional.of(
         ImmutableResultDocument.of(
                 MediaType.valueOf(resultFile.get().getResultMediaType()), content)
             .withStatus(resultFile.get().status())
-            .withFileExtension(fileExtension(path)));
+            .withFileExtension(fileExtension(path))
+            .withStoredContent(storedContent));
   }
 
   // The status and type correspond to the reason that the processor stated, otherwise the failure

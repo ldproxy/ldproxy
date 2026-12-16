@@ -1,8 +1,8 @@
 # Share geospatial data via modern Web APIs
 
 [![License](https://img.shields.io/badge/license-MPL%202.0-blue.svg)](http://mozilla.org/MPL/2.0/)
-[![Build Status](https://ci.ldproxy.net/api/badges/interactive-instruments/ldproxy/status.svg?branch=master)](https://ci.ldproxy.net/interactive-instruments/ldproxy)
-![GitHub tag (latest SemVer)](https://img.shields.io/github/v/tag/interactive-instruments/ldproxy?sort=semver)
+[![Build Status](https://ci.ldproxy.net/api/badges/ldproxy/ldproxy/status.svg?branch=master)](https://ci.ldproxy.net/ldproxy/ldproxy)
+![GitHub tag (latest SemVer)](https://img.shields.io/github/v/tag/ldproxy/ldproxy?sort=semver)
 
 ldproxy allows you to quickly set up Web APIs that make geospatial data available to others or to your own applications via HTTP.
 
@@ -15,48 +15,42 @@ Key characteristics:
 * **Linkable**: Each data item in the APIs has a stable URI and can be used in external links.
 * **Based on standards**: ldproxy is a comprehensive implementation of the emerging [OGC API Standards](https://ogcapi.ogc.org/) and an increasing number of clients or libraries can use the APIs directly. This also applies to the supported formats returned by the APIs, e.g. GeoJSON, Mapbox Vector Tiles, Mapbox Styles or TileJSON. In addition, the APIs themselves are documented in a developer-friendly way via [OpenAPI 3.0](https://www.openapis.org/).
 * **Certified**: ldproxy is a certified [OGC Reference Implementation](https://www.ogc.org/resource/products/details/?pid=1705) for [OGC API - Features - Part 1: Core 1.0](http://www.opengis.net/doc/IS/ogcapi-features-1/1.0) and [OGC API - Features - Part 2: Coordinate Reference Systems by Reference 1.0](http://www.opengis.net/doc/IS/ogcapi-features-2/1.0).
-* **Open Source**: The source code is available under the [Mozilla Public License 2.0](http://mozilla.org/MPL/2.0/) on [GitHub](https://github.com/interactive-instruments/ldproxy).
+* **Open Source**: The source code is available under the [Mozilla Public License 2.0](http://mozilla.org/MPL/2.0/) on [GitHub](https://github.com/ldproxy/ldproxy).
 * **Multiple Data Sources**: Currently three types of data sources are supported: [PostgreSQL](https://www.postgresql.org/) databases with the [PostGIS extension](https://postgis.net/), [GeoPackage](https://www.geopackage.org) and [OGC Web Feature Services (WFS)](https://www.ogc.org/standards/wfs).
-* **Extensible**: ldproxy is modular, written in Java (supported versions: 11 and 17) and designed to be extended to support your needs.
+* **Extensible**: ldproxy is modular, written mainly in Java (requires Java 25) and designed to be extended to support your needs.
 
 To get an idea how the APIs look like, have a look at the [demos](https://demo.ldproxy.net).
 
-More information on the supported specifications and technologies is available in [English](https://docs.ldproxy.net/advanced/specifications.html) and [German](https://docs.ldproxy.net/de/advanced/specifications.html).
+More information on the supported specifications and technologies is available in [English](https://docs.ldproxy.net/references/specifications.html) and [German](https://docs.ldproxy.net/de/references/specifications.html).
 
 ## Getting started
 
-The recommended environment is a current Linux or macOS operating system with docker. ldproxy is available on [Docker Hub](https://hub.docker.com/r/iide/ldproxy/). If you are new to Docker, have a look at the [Docker Documentation](https://docs.docker.com/).  
+The recommended environment is a current Linux or macOS operating system with docker. ldproxy is available on [Docker Hub](https://hub.docker.com/r/iide/ldproxy/). If you are new to Docker, have a look at the [Docker Documentation](https://docs.docker.com/).
 
-To install and start the lastest stable ldproxy version, just run the following command:
+To install and start the latest stable ldproxy version, just run the following command:
 
 ```bash
-docker run -d -p 7080:7080 -v ldproxy_data:/ldproxy/data iide/ldproxy:latest
+docker run -d -p 7080:7080 -v ldproxy_data:/data iide/ldproxy:latest
 ```
 
-For more information, have a look at the deployment guide ([English](https://docs.ldproxy.net/application/10-deployment.html), [German](https://docs.ldproxy.net/de/application/10-deployment.html)).
+For more information, have a look at the deployment guide ([English](https://docs.ldproxy.net/application/30-deployment.html), [German](https://docs.ldproxy.net/de/application/30-deployment.html)).
 
-When your container is up and running, it is time  to create your first API ([English](https://docs.ldproxy.net/20-creating-apis.html), [German](https://docs.ldproxy.net/de/20-creating-apis.html)).
+When your container is up and running, it is time to create your first API ([English](https://docs.ldproxy.net/20-creating-apis.html), [German](https://docs.ldproxy.net/de/20-creating-apis.html)).
 
-To run ldproxy without docker, a 64-bit Java environment with Java 11 is recommended.
+To run ldproxy without docker, a 64-bit Java environment with Java 25 is required.
 
 ## Development
 
-The only requirement is an installation of JDK 11. To set up a local development environment, follow these steps:
+The only requirement is an installation of JDK 25. To set up a local development environment, follow these steps:
 
 ```bash
-git clone https://github.com/interactive-instruments/ldproxy.git
+git clone https://github.com/ldproxy/ldproxy.git
 cd ldproxy
 ./gradlew run
 ```
 
 That's it, a local server is running at port 7080.
 
-You can also create a distribution by running `./gradlew distTar` or `./gradlew distZip`. The resulting archive can then be extracted on any machine with Java 11 and ldproxy can be started with one of the scripts under `ldproxy/bin/`.
+You can also create a distribution by running `./gradlew distTar` or `./gradlew distZip`. The resulting archive can then be extracted on any machine with Java 25 and ldproxy can be started with one of the scripts under `ldproxy/bin/`.
 
 Additional information will be documented in a developer and design documentation (work-in-progress).
-
-<!--
-## Community extensions
-
-For additional extensions to ldproxy that are not part of the releases, see [(TODO)](https://github.com/interactive-instruments/ldproxy-community).
--->

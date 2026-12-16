@@ -54,7 +54,7 @@ class ProcessJobQueueSpec extends Specification {
 
     def setupSpec() {
         new XtralinkLoaderImpl().load()
-        JobQueue.start(new QueueConfiguration(4, 'spec-processes', Identifiers.Queue.LOCAL, Optional.empty(), List.of()))
+        JobQueue.start(new QueueConfiguration(4, 'spec-processes', Identifiers.Queue.LOCAL, Optional.empty(), List.of(), false, Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty()))
 
         registration = JobProcessor.register({ partialJob, job ->
             process(partialJob.kind(), partialJob.id(), job)
@@ -65,7 +65,7 @@ class ProcessJobQueueSpec extends Specification {
     def cleanupSpec() {
         listener?.close()
         registration?.close()
-        JobQueue.stop()
+        JobQueue.stop().join()
     }
 
     private static JobResult process(String kind, String partialJobId, Job job) {
@@ -112,7 +112,7 @@ class ProcessJobQueueSpec extends Specification {
                 .job(builder.build())
                 .build()
         JobConfiguration config = OapJob.of('api', process,
-                new ImmutableOgcExecute.Builder().inputs([:]).build(), [:], 3600)
+                new ImmutableOgcExecute.Builder().inputs([:]).build(), [:], 3600).toConfiguration()
 
         Job accepted = JobQueue.push(config, listener)
         return awaitTerminal(accepted.id())

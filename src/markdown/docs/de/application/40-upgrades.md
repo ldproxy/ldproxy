@@ -4,7 +4,7 @@
 
 Wie genau die Software aktualisiert wird, hängt von der Container-Runtime ab. Der erste Schritt ist das Idntifizieren und Setzen des gewünschten [Image-Tags](https://hub.docker.com/r/iide/ldproxy/tags), gefolgt vom Auslösen des tatsächlichen Updates.
 
-Die Releases verwenden Semantic Versioning, was bedeutet das für Minor- und Patch-Versionen keine weiteren Aktionen nötig sind und das Update nahtlos vonstatten gehen sollte. Für Major-Versionen sollte sichergestellt werden, dass die Konfigurationsdateien auf dem neuesten Stand sind (siehe unten) und die [Release Notes](https://github.com/interactive-instruments/ldproxy/releases) sollten auf Breaking Changes geprüft werden.
+Die Releases verwenden Semantic Versioning, was bedeutet das für Minor- und Patch-Versionen keine weiteren Aktionen nötig sind und das Update nahtlos vonstatten gehen sollte. Für Major-Versionen sollte sichergestellt werden, dass die Konfigurationsdateien auf dem neuesten Stand sind (siehe unten) und die [Release Notes](https://github.com/ldproxy/ldproxy/releases) sollten auf Breaking Changes geprüft werden.
 
 ## Konfiguration
 

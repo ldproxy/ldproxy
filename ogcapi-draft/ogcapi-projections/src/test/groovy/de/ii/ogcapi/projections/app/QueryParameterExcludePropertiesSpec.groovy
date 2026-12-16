@@ -22,6 +22,7 @@ class QueryParameterExcludePropertiesSpec extends Specification {
     QueryParameterExcludeProperties parameter() {
         def schemaInfo = Stub(SchemaInfo) {
             getPropertyNames(_, "c", true, false) >> NAMES
+            getPropertyNames(_, "c", true, false, true) >> NAMES
         }
         def providers = Stub(FeaturesCoreProviders) {
             getFeatureSchema(_, _) >> Optional.empty()
