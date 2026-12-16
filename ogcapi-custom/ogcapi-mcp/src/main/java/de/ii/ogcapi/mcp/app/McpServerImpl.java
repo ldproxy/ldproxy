@@ -242,6 +242,10 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
     McpSchema mcpSchema = getSchema(api);
     JsonSchemaValidator jsonSchemaValidator = new DefaultJsonSchemaValidator(objectMapper);
     List<SyncToolSpecification> toolSpecifications = new ArrayList<>();
+    Optional<Integer> maxResultSize =
+        api.getData()
+            .getExtension(McpConfiguration.class)
+            .flatMap(McpConfiguration::getMaxResultSize);
 
     for (McpTool tool : mcpSchema.getTools()) {
       Map<String, Object> inputSchema = toMap(tool.getInputSchema());
@@ -279,18 +283,35 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                   .annotations(new ToolAnnotations(tool.getName(), true, false, true, false, false))
                   .build(),
               (context, request) -> {
+                Map<String, Object> arguments =
+                    Objects.requireNonNullElse(request.arguments(), Map.of());
                 try {
                   Map<String, Object> result =
-                      source
-                          .get()
-                          .call(
-                              api,
-                              tool,
-                              Objects.requireNonNullElse(request.arguments(), Map.of()),
-                              mcpRequest(context));
+                      source.get().call(api, tool, arguments, mcpRequest(context));
+                  String text = mcpObjectMapper.writeValueAsString(result);
+                  Optional<Integer> maximumPageSize =
+                      source.get().getMaximumLimit(api, tool, arguments);
+                  Optional<String> tooLarge =
+                      tooLarge(tool, result, text.length(), maxResultSize, maximumPageSize);
+                  if (tooLarge.isPresent()) {
+                    if (LOGGER.isDebugEnabled()) {
+                      LOGGER.debug(
+                          "Result of MCP tool '{}' not returned, {} characters exceed the limit of"
+                              + " {}",
+                          tool.getId(),
+                          text.length(),
+                          maxResultSize.get());
+                    }
+                    CallToolResult.Builder errorResult =
+                        CallToolResult.builder().addTextContent(tooLarge.get()).isError(true);
+                    oneDocument(result, maximumPageSize)
+                        .flatMap(uri -> resourceLink(tool, result, uri))
+                        .ifPresent(errorResult::addContent);
+                    return errorResult.build();
+                  }
                   CallToolResult.Builder toolResult =
                       CallToolResult.builder()
-                          .addTextContent(mcpObjectMapper.writeValueAsString(result))
+                          .addTextContent(text)
                           .isError(false)
                           .structuredContent(result);
                   resourceLink(tool, result).ifPresent(toolResult::addContent);
@@ -418,6 +439,154 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
             id);
   }
 
+  // a result above the configured size would fill the context of the model, or exceed it, so the
+  // call fails instead with a message the model can act on: how large the result is, how to ask for
+  // less, when paging makes sense, and where all objects are in one document, for a client that can
+  // load it without the model, for example on a map
+  static Optional<String> tooLarge(
+      McpTool tool,
+      Map<String, Object> result,
+      int size,
+      Optional<Integer> maxResultSize,
+      Optional<Integer> maximumPageSize) {
+    if (maxResultSize.isEmpty() || size <= maxResultSize.get()) {
+      return Optional.empty();
+    }
+    Optional<Integer> features =
+        result.get("features") instanceof List<?> list
+            ? Optional.of(list.size())
+            : Optional.empty();
+    Optional<Long> numberMatched =
+        result.get("numberMatched") instanceof Number number
+            ? Optional.of(number.longValue())
+            : Optional.empty();
+    return Optional.of(
+        "Error executing tool '"
+            + tool.getId()
+            + "': the result has "
+            + size
+            + " characters"
+            + features.map(n -> " (" + n + " features)").orElse("")
+            + ", more than the "
+            + maxResultSize.get()
+            + " characters this server returns. Ask for less: leave out properties that are not"
+            + " needed, especially the geometry, or select a smaller area or fewer objects. For"
+            + " counts, sums or a distribution over an area, use a tool that aggregates, if there is"
+            + " one."
+            + features
+                .filter(n -> n > 0 && hasArgument(tool, "limit"))
+                .map(
+                    n ->
+                        paging(
+                            tool,
+                            n,
+                            size,
+                            maxResultSize.get(),
+                            numberMatched.or(
+                                () -> isPaged(result) ? Optional.empty() : Optional.of((long) n))))
+                .orElse("")
+            + oneDocument(result, maximumPageSize)
+                .map(uri -> loading(uri, result, maximumPageSize, numberMatched))
+                .orElse(""));
+  }
+
+  // the share of the maximum size that a page of a result should take, so that paging does not
+  // fill the context of the model
+  private static final int SMALL_PAGE_SHARE = 10;
+
+  // a model that needs only the first objects can ask for a small limit; if the tool pages, the
+  // number of calls it would take to read all objects shows that this is not the way to read all
+  // of them; without numberMatched, the number of objects is known only if the result is complete
+  private static String paging(
+      McpTool tool, int features, int size, int maxResultSize, Optional<Long> objects) {
+    int limit = (int) Math.max(1, (long) features * maxResultSize / SMALL_PAGE_SHARE / size);
+    long all = objects.orElse((long) features);
+    return " If only the first objects are needed"
+        + (hasArgument(tool, "sortby") ? ", for example sorted with sortby," : ",")
+        + " use a small limit, such as "
+        + limit
+        + (hasArgument(tool, "offset")
+            ? "; reading all "
+                + (objects.isPresent() ? "" : "of at least ")
+                + all
+                + " objects that way would take "
+                + (all + limit - 1) / limit
+                + " calls, so do not page through all of them."
+            : ".");
+  }
+
+  private static boolean hasArgument(McpTool tool, String name) {
+    return Objects.nonNull(tool.getInputSchema().getProperties())
+        && tool.getInputSchema().getProperties().containsKey(name);
+  }
+
+  private static String loading(
+      String uri,
+      Map<String, Object> result,
+      Optional<Integer> maximumPageSize,
+      Optional<Long> numberMatched) {
+    String client =
+        "; a client can load it from there directly, for example to show it on a map, without"
+            + " passing it through the model.";
+    if (!isPaged(result) || maximumPageSize.isEmpty()) {
+      return isPaged(result)
+          ? " This page of the result is available at "
+              + uri
+              + ", the other pages through the links \"next\" and \"prev\" of each page"
+              + client
+          : " The complete result is available at " + uri + client;
+    }
+    if (numberMatched.isEmpty()) {
+      return " The result, up to "
+          + maximumPageSize.get()
+          + " objects, is available in one document at "
+          + uri
+          + client;
+    }
+    if (numberMatched.get() > maximumPageSize.get()) {
+      return " Only the first "
+          + maximumPageSize.get()
+          + " of the "
+          + numberMatched.get()
+          + " objects are available in one document, at "
+          + uri
+          + "; to show all of them, for example on a map, select a smaller area or fewer objects.";
+    }
+    return " All "
+        + numberMatched.get()
+        + " objects are available in one document at "
+        + uri
+        + client;
+  }
+
+  // a result is one page of several when it links a next or a previous page
+  private static boolean isPaged(Map<String, Object> result) {
+    return result.get("links") instanceof List<?> links
+        && links.stream()
+            .anyMatch(
+                link ->
+                    link instanceof Map<?, ?> map
+                        && ("next".equals(map.get("rel")) || "prev".equals(map.get("rel"))));
+  }
+
+  // the result in the HTTP API as one document: the result of the call, or, if it is one page of
+  // several, the first page with the most objects a request returns, since a client such as a map
+  // loads one document and does not follow the links to other pages; the page of the call, if the
+  // request does not have the parameter limit, since the API rejects unknown parameters
+  static Optional<String> oneDocument(
+      Map<String, Object> result, Optional<Integer> maximumPageSize) {
+    return selfLink(result)
+        .map(link -> (String) link.get("href"))
+        .map(
+            href ->
+                isPaged(result) && maximumPageSize.isPresent()
+                    ? new URICustomizer(URI.create(href))
+                        .removeParameters("offset", "limit")
+                        .ensureParameter("limit", String.valueOf(maximumPageSize.get()))
+                        .toString()
+                    : href);
+  }
+
   // of the links in a response, a client of a tool needs those to other pages and those to the same
   // result in the HTTP API: as data, for a client that downloads the result instead of reading it,
   // and as HTML, for the person, who can open it on a map; a model cannot follow a link, so the
@@ -468,25 +637,33 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   // the result of the call in the HTTP API as a resource the client can read or store, for example
   // as a file, so that the data can be processed without copying it from the text content
   static Optional<ResourceLink> resourceLink(McpTool tool, Map<String, Object> result) {
+    return selfLink(result).flatMap(link -> resourceLink(tool, result, (String) link.get("href")));
+  }
+
+  static Optional<ResourceLink> resourceLink(McpTool tool, Map<String, Object> result, String uri) {
+    return selfLink(result)
+        .map(
+            link ->
+                ResourceLink.builder()
+                    .name(tool.getId())
+                    .title(tool.getName())
+                    .uri(uri)
+                    .mimeType(link.get("type") instanceof String type ? type : null)
+                    .description(
+                        "The result of this call from the HTTP API, for example to save it as"
+                            + " a file or to show it on a map; it includes the properties that the"
+                            + " API returns by default, for example the geometry, unless the call"
+                            + " selected the properties.")
+                    .build());
+  }
+
+  private static Optional<Map<?, ?>> selfLink(Map<String, Object> result) {
     return result.get("links") instanceof List<?> links
         ? links.stream()
             .filter(link -> link instanceof Map<?, ?> map && "self".equals(map.get("rel")))
-            .map(link -> (Map<?, ?>) link)
+            .<Map<?, ?>>map(link -> (Map<?, ?>) link)
             .filter(link -> link.get("href") instanceof String)
             .findFirst()
-            .map(
-                link ->
-                    ResourceLink.builder()
-                        .name(tool.getId())
-                        .title(tool.getName())
-                        .uri((String) link.get("href"))
-                        .mimeType(link.get("type") instanceof String type ? type : null)
-                        .description(
-                            "The result of this call from the HTTP API, for example to save it as"
-                                + " a file or to show it on a map; it includes the properties that the"
-                                + " API returns by default, for example the geometry, unless the call"
-                                + " selected the properties.")
-                        .build())
         : Optional.empty();
   }
 
