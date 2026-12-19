@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ldproxy.fullname" . }}
+  namespace: {{ include "ldproxy.namespace" . }}
+  labels:
+    {{- include "ldproxy.labels" . | nindent 4 }}
+{{- with .Values.service.annotations }}
+  annotations:
+{{ toYaml . | indent 4 }}
+{{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: {{ .Values.service.opsPort }}
+      targetPort: ops
+      protocol: TCP
+      name: ops
+  selector: {{- include "ldproxy.selectorLabels" . | nindent 4 }}
