@@ -34,7 +34,11 @@ jar {
 }
 
 node {
-    version = '22.12.0'
+    version = '22.24.0'
+    // must match packageManager in package.json, otherwise local installs and Renovate disagree on lockfile flags
+    npmVersion = '11.21.3'
+    // the build must never rewrite the lockfile
+    npmInstallCommand = 'ci'
     nodeProjectDir = file('src/main/javascript')
     download = project.findProperty('downloadNode') != 'false' ?: false
     // do not declare the repository, that is not allowed outside of settings.gradle
