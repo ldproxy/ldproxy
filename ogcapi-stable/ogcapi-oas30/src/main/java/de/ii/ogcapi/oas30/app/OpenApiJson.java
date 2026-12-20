@@ -17,6 +17,7 @@ import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
+import de.ii.ogcapi.oas30.domain.ExtendableOpenApiDefinition;
 import de.ii.ogcapi.oas30.domain.Oas30Configuration;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import jakarta.inject.Inject;

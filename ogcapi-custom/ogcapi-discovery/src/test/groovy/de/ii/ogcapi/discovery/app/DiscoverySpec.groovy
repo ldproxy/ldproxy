@@ -189,6 +189,7 @@ class DiscoverySpec extends Specification {
     def 'first sentences are short'() {
         expect:
         MarkdownSupport.firstSentence('Version 1.2 of the data. More text.') == 'Version 1.2 of the data.'
+        MarkdownSupport.firstSentence('One range of bytes, e.g. the first 100. More text.') == 'One range of bytes, e.g. the first 100.'
         MarkdownSupport.firstSentence('x' * 300).length() == 200
     }
 

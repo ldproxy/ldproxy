@@ -48,7 +48,9 @@ public final class MarkdownSupport {
   private static final Pattern HTML_PARAGRAPH =
       Pattern.compile("</?p(\\s[^>]*)?>", Pattern.CASE_INSENSITIVE);
   private static final Pattern HTML_TAG = Pattern.compile("</?[a-zA-Z][^>]*>");
-  private static final Pattern SENTENCE_END = Pattern.compile("[.!?](\\s|$)");
+  // a period after a common abbreviation such as "e.g." does not end the sentence
+  private static final Pattern SENTENCE_END =
+      Pattern.compile("(?<!\\b(?:e\\.g|i\\.e|z\\.B|d\\.h|bzw|ca|vgl|usw))[.!?](\\s|$)");
   private static final Pattern LINK_TEXT_SPECIAL = Pattern.compile("([\\\\\\[\\]])");
 
   private MarkdownSupport() {}

@@ -15,6 +15,7 @@ import de.ii.ogcapi.common.domain.ImmutableOgcApiExtent
 import de.ii.ogcapi.common.domain.ImmutableOgcApiExtentSpatial
 import de.ii.ogcapi.common.domain.ImmutableOgcApiExtentTemporal
 import de.ii.ogcapi.common.domain.OgcApiExtent
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders
 import de.ii.ogcapi.foundation.domain.ApiMediaType
 import de.ii.ogcapi.foundation.domain.ApiRequestContext
 import de.ii.ogcapi.foundation.domain.ConformanceClass
@@ -250,7 +251,7 @@ Implements: OGC API - Features (Part 1), CQL2.
 
     def 'a collection shows its metadata and links'() {
         given:
-        def format = new CollectionFormatMarkdown(i18n)
+        def format = new CollectionFormatMarkdown(i18n, Stub(FeaturesCoreProviders))
         def collection = new ImmutableOgcApiCollection.Builder()
                 .id('buildings')
                 .title('Buildings')

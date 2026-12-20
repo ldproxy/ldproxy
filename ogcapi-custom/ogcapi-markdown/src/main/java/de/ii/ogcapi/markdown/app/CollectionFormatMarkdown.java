@@ -10,17 +10,23 @@ package de.ii.ogcapi.markdown.app;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.collections.domain.CollectionFormatExtension;
 import de.ii.ogcapi.collections.domain.OgcApiCollection;
+import de.ii.ogcapi.collections.queryables.domain.QueryablesConfiguration;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
+import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.MarkdownSupport;
 import de.ii.ogcapi.foundation.domain.OgcApi;
+import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.markdown.domain.MarkdownConfiguration;
+import de.ii.xtraplatform.features.domain.FeatureSchema;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -33,10 +39,12 @@ import java.util.stream.Collectors;
 public class CollectionFormatMarkdown implements CollectionFormatExtension {
 
   private final I18n i18n;
+  private final FeaturesCoreProviders providers;
 
   @Inject
-  public CollectionFormatMarkdown(I18n i18n) {
+  public CollectionFormatMarkdown(I18n i18n, FeaturesCoreProviders providers) {
     this.i18n = i18n;
+    this.providers = providers;
   }
 
   @Override
@@ -89,8 +97,45 @@ public class CollectionFormatMarkdown implements CollectionFormatExtension {
             attribution ->
                 markdown.property("attributionTitle", MarkdownSupport.toMarkdown(attribution)));
     markdown.links(collection.getLinks());
+    appendQueryables(markdown, api.getData(), collection.getId());
 
     return markdown.toString();
+  }
+
+  /** The queryables of the collection, if the building block QUERYABLES is enabled for it. */
+  private void appendQueryables(
+      MarkdownWriter markdown, OgcApiDataV2 apiData, String collectionId) {
+    Optional<FeatureTypeConfigurationOgcApi> collectionData =
+        Optional.ofNullable(apiData.getCollections().get(collectionId));
+    Optional<QueryablesConfiguration> queryablesConfiguration =
+        apiData
+            .getExtension(QueryablesConfiguration.class, collectionId)
+            .filter(ExtensionConfiguration::isEnabled);
+    if (collectionData.isEmpty() || queryablesConfiguration.isEmpty()) {
+      return;
+    }
+
+    Map<String, FeatureSchema> queryables =
+        queryablesConfiguration.get().getQueryables(apiData, collectionData.get(), providers);
+    if (queryables.isEmpty()) {
+      return;
+    }
+
+    markdown
+        .heading(2, markdown.text("queryablesTitle"))
+        .table(
+            List.of(
+                markdown.text("markdownName"),
+                markdown.text("markdownType"),
+                markdown.text("markdownDescription")),
+            queryables.entrySet().stream()
+                .map(
+                    queryable ->
+                        List.of(
+                            "`" + queryable.getKey() + "`",
+                            QueryablesMarkdown.typeOf(queryable.getValue()),
+                            QueryablesMarkdown.descriptionOf(markdown, queryable.getValue())))
+                .toList());
   }
 
   private static Optional<String> listOrStringExtension(

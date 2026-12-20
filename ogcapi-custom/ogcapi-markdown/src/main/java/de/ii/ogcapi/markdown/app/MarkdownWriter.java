@@ -126,6 +126,23 @@ final class MarkdownWriter {
     return this;
   }
 
+  /** A table; pipes and line breaks in the cells are escaped. */
+  MarkdownWriter table(List<String> header, List<List<String>> rows) {
+    endList();
+    markdown.append(tableRow(header));
+    markdown.append(tableRow(header.stream().map(cell -> "---").toList()));
+    rows.forEach(row -> markdown.append(tableRow(row)));
+    markdown.append('\n');
+    return this;
+  }
+
+  private static String tableRow(List<String> cells) {
+    return cells.stream()
+            .map(cell -> singleLine(cell).replace("|", "\\|"))
+            .collect(Collectors.joining(" | ", "| ", " |"))
+        + "\n";
+  }
+
   void endList() {
     if (inList) {
       markdown.append('\n');

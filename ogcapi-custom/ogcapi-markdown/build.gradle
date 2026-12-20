@@ -1,17 +1,21 @@
 
 maturity = 'PROPOSAL'
 maintenance = 'NONE'
-description = 'Markdown encoding of the API overview, landing page, conformance declaration and collections, a compact representation for agents.'
-descriptionDe = 'Markdown-Kodierung der API-Übersicht, der Landing Page, der Konformitätserklärung und der Collections, eine kompakte Darstellung für Agenten.'
+description = 'Markdown encoding of the API overview, landing page, conformance declaration, API definition and collections, a compact representation for agents.'
+descriptionDe = 'Markdown-Kodierung der API-Übersicht, der Landing Page, der Konformitätserklärung, der API-Definition und der Collections, eine kompakte Darstellung für Agenten.'
 
 dependencies {
     provided 'de.interactive_instruments:xtraplatform-crs'
     provided 'de.interactive_instruments:xtraplatform-features'
+    provided 'de.interactive_instruments:xtraplatform-geometries'
     provided 'de.interactive_instruments:xtraplatform-services'
     provided 'de.interactive_instruments:xtraplatform-web'
     provided 'de.interactive_instruments:ogcapi-foundation'
     provided 'de.interactive_instruments:ogcapi-common'
     provided 'de.interactive_instruments:ogcapi-collections'
+    provided 'de.interactive_instruments:ogcapi-collections-queryables'
+    provided 'de.interactive_instruments:ogcapi-features-core'
+    provided 'de.interactive_instruments:ogcapi-oas30'
     provided 'de.interactive_instruments:ogcapi-discovery'
 
     testProvided 'de.interactive_instruments:xtraplatform-cache'
