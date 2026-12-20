@@ -62,6 +62,6 @@ public class ApiCatalogProviderJson extends ApiCatalogProvider {
       throws URISyntaxException {
     ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters, user);
 
-    return Response.ok().entity(apiCatalog).build();
+    return withLinkHeaders(Response.ok(), apiCatalog).entity(apiCatalog).build();
   }
 }

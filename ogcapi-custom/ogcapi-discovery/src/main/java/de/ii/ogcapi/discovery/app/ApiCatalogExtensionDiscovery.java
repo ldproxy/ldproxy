@@ -1,0 +1,75 @@
+/*
+ * Copyright 2026 interactive instruments GmbH
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ */
+package de.ii.ogcapi.discovery.app;
+
+import com.github.azahnen.dagger.annotations.AutoBind;
+import de.ii.ogcapi.discovery.domain.DiscoveryConfiguration;
+import de.ii.ogcapi.foundation.domain.ApiCatalogExtension;
+import de.ii.ogcapi.foundation.domain.ApiMediaType;
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
+import de.ii.ogcapi.foundation.domain.I18n;
+import de.ii.ogcapi.foundation.domain.ImmutableApiCatalog;
+import de.ii.ogcapi.foundation.domain.ImmutableLink;
+import de.ii.xtraplatform.entities.domain.EntityDataDefaultsStore;
+import de.ii.xtraplatform.web.domain.URICustomizer;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Links from the API overview to the API catalog (RFC 9727) and to {@code llms.txt}, if the
+ * building block is enabled in the defaults.
+ */
+@Singleton
+@AutoBind
+public class ApiCatalogExtensionDiscovery implements ApiCatalogExtension {
+
+  private final I18n i18n;
+  private final EntityDataDefaultsStore defaultsStore;
+
+  @Inject
+  public ApiCatalogExtensionDiscovery(I18n i18n, EntityDataDefaultsStore defaultsStore) {
+    this.i18n = i18n;
+    this.defaultsStore = defaultsStore;
+  }
+
+  @Override
+  public Class<? extends ExtensionConfiguration> getBuildingBlockConfigurationType() {
+    return DiscoveryConfiguration.class;
+  }
+
+  @Override
+  public ImmutableApiCatalog.Builder process(
+      ImmutableApiCatalog.Builder apiCatalogBuilder,
+      URICustomizer uriCustomizer,
+      ApiMediaType mediaType,
+      List<ApiMediaType> alternateMediaTypes,
+      Optional<Locale> language) {
+    if (!DiscoverySupport.getDiscoveryDefaults(defaultsStore).isEnabled()) {
+      return apiCatalogBuilder;
+    }
+
+    return apiCatalogBuilder
+        .addLinks(
+            new ImmutableLink.Builder()
+                .href(DiscoverySupport.getRootResourceUri(uriCustomizer, ApiCatalogLinkset.PATH))
+                .rel(ApiCatalogLinkset.REL)
+                .type(ApiCatalogLinkset.LINK_TYPE)
+                .title(i18n.get("apiCatalogLink", language))
+                .build())
+        .addLinks(
+            new ImmutableLink.Builder()
+                .href(DiscoverySupport.getRootResourceUri(uriCustomizer, LlmsTxt.LLMS_TXT))
+                .rel("describedby")
+                .type(LlmsTxt.LINK_TYPE)
+                .title(i18n.get("llmsTxtLink", language))
+                .build());
+  }
+}

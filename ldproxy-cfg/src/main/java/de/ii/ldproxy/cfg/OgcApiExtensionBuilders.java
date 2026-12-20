@@ -15,6 +15,7 @@ import de.ii.ogcapi.collections.schema.domain.ImmutableSchemaConfiguration;
 import de.ii.ogcapi.common.domain.ImmutableCommonConfiguration;
 import de.ii.ogcapi.crs.domain.ImmutableCrsConfiguration;
 import de.ii.ogcapi.crud.domain.ImmutableCrudConfiguration;
+import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration;
 import de.ii.ogcapi.features.cityjson.domain.ImmutableCityJsonConfiguration;
 import de.ii.ogcapi.features.core.domain.ImmutableFeaturesCoreConfiguration;
 import de.ii.ogcapi.features.csv.domain.ImmutableCsvConfiguration;
@@ -81,6 +82,10 @@ public interface OgcApiExtensionBuilders {
 
   default ImmutableCityJsonConfiguration.Builder cityJson() {
     return new ImmutableCityJsonConfiguration.Builder();
+  }
+
+  default ImmutableDiscoveryConfiguration.Builder discovery() {
+    return new ImmutableDiscoveryConfiguration.Builder();
   }
 
   default ImmutableFeaturesCoreConfiguration.Builder featuresCore() {

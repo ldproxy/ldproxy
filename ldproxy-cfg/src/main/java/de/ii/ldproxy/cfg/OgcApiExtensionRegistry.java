@@ -18,6 +18,7 @@ import de.ii.ogcapi.collections.schema.validation.app.SchemaValidationBuildingBl
 import de.ii.ogcapi.common.domain.CommonBuildingBlock;
 import de.ii.ogcapi.crs.app.CrsBuildingBlock;
 import de.ii.ogcapi.crud.app.CrudBuildingBlock;
+import de.ii.ogcapi.discovery.app.DiscoveryBuildingBlock;
 import de.ii.ogcapi.features.cityjson.app.CityJsonBuildingBlock;
 import de.ii.ogcapi.features.core.app.FeaturesCoreBuildingBlock;
 import de.ii.ogcapi.features.csv.app.FeaturesCsvBuildingBlock;
@@ -76,6 +77,7 @@ class OgcApiExtensionRegistry implements ExtensionRegistry {
             .add(new CommonBuildingBlock())
             .add(new CrsBuildingBlock(null, null))
             .add(new CrudBuildingBlock(null))
+            .add(new DiscoveryBuildingBlock())
             .add(new FeaturesCsvBuildingBlock())
             .add(new FeaturesCoreBuildingBlock(null, null, null))
             .add(new FeaturesExtensionsBuildingBlock())

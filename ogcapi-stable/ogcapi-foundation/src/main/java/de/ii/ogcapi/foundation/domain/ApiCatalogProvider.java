@@ -92,6 +92,19 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
     return new ImmutableFoundationConfiguration.Builder().build();
   }
 
+  /** Adds the links of the API catalog as Link headers, unless disabled with includeLinkHeader. */
+  protected Response.ResponseBuilder withLinkHeaders(
+      Response.ResponseBuilder response, ApiCatalog apiCatalog) {
+    if (!Objects.equals(getFoundationConfigurationDefaults().getIncludeLinkHeader(), false)) {
+      apiCatalog.getLinks().stream()
+          .filter(link -> !Objects.equals(link.getTemplated(), true))
+          .sorted(Link.COMPARATOR_LINKS)
+          .map(Link::getLink)
+          .forEach(response::links);
+    }
+    return response;
+  }
+
   protected URI getApiUrl(URICustomizer uriCustomizer, String apiId, Optional<Integer> apiVersion)
       throws URISyntaxException {
     return apiVersion.isPresent()
