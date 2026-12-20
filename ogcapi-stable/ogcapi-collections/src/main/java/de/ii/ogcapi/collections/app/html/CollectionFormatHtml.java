@@ -10,10 +10,12 @@ package de.ii.ogcapi.collections.app.html;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import com.google.common.collect.ImmutableList;
 import de.ii.ogcapi.collections.domain.CollectionFormatExtension;
+import de.ii.ogcapi.collections.domain.CollectionsConfiguration;
 import de.ii.ogcapi.collections.domain.OgcApiCollection;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.FormatExtension;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.OgcApi;
@@ -38,6 +40,11 @@ public class CollectionFormatHtml implements CollectionFormatExtension, FormatHt
   @Inject
   public CollectionFormatHtml(I18n i18n) {
     this.i18n = i18n;
+  }
+
+  @Override
+  public Class<? extends ExtensionConfiguration> getBuildingBlockConfigurationType() {
+    return CollectionsConfiguration.class;
   }
 
   @Override

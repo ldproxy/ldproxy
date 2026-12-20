@@ -255,6 +255,21 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         AvailableTool tool, Map<String, Object> arguments, McpTransportContext context);
   }
 
+  // the protocol versions are a property of the transport, not of an API, so a transport that
+  // serves no requests answers without building the tools of an API
+  @Override
+  public List<String> getProtocolVersions() {
+    return protocolVersions(objectMapper);
+  }
+
+  static List<String> protocolVersions(ObjectMapper objectMapper) {
+    return HttpServletStatelessServerTransport.builder()
+        .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
+        .messageEndpoint("/mcp")
+        .build()
+        .protocolVersions();
+  }
+
   // the transport writes an error of a request as an McpError, which is an exception; without a
   // serializer, the response would contain the stack trace, so only the JSON-RPC error is written
   // the mapper for the messages and tool results: the null values in a tool result are kept, for

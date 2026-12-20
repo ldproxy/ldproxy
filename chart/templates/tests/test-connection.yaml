@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "ldproxy.fullname" . }}-test-connection"
+  namespace: {{ include "ldproxy.namespace" . }}
+  labels:
+    {{- include "ldproxy.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+spec:
+  containers:
+    - name: wget
+      image: busybox
+      command: ['wget']
+      args: ['{{ include "ldproxy.fullname" . }}:{{ .Values.service.port }}']
+  restartPolicy: Never

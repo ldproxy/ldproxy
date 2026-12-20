@@ -12,6 +12,7 @@ import com.google.common.collect.ImmutableList;
 import de.ii.ogcapi.foundation.domain.ApiCatalog;
 import de.ii.ogcapi.foundation.domain.ApiCatalogProvider;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
+import de.ii.ogcapi.foundation.domain.ApiSecurityInfo;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
@@ -50,17 +51,24 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
 
   @Inject
   public ApiCatalogProviderHtml(
-      I18n i18n, EntityDataDefaultsStore defaultsStore, ExtensionRegistry extensionRegistry) {
-    super(i18n, defaultsStore, extensionRegistry);
+      I18n i18n,
+      EntityDataDefaultsStore defaultsStore,
+      ExtensionRegistry extensionRegistry,
+      ApiSecurityInfo apiSecurityInfo) {
+    super(i18n, defaultsStore, extensionRegistry, apiSecurityInfo);
   }
 
   private HtmlConfiguration getHtmlConfigurationDefaults() {
+    return getHtmlConfigurationDefaults(defaultsStore);
+  }
+
+  static HtmlConfiguration getHtmlConfigurationDefaults(EntityDataDefaultsStore defaultsStore) {
     EntityDataBuilder<?> builder =
         defaultsStore.getBuilder(
             Identifier.from(
                 EntityDataDefaultsStore.EVENT_TYPE,
                 Service.TYPE,
-                OgcApiDataV2.SERVICE_TYPE.toLowerCase()));
+                OgcApiDataV2.SERVICE_TYPE.toLowerCase(Locale.ROOT)));
     if (builder instanceof ImmutableOgcApiDataV2.Builder) {
       ImmutableOgcApiDataV2 defaults =
           ((ImmutableOgcApiDataV2.Builder) builder.fillRequiredFieldsWithPlaceholders()).build();
@@ -90,10 +98,10 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
       Optional<Principal> user,
       Optional<Locale> language)
       throws URISyntaxException {
-    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters);
+    ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters, user);
 
     // TODO: map in caller
-    return Response.ok()
+    return withLinkHeaders(Response.ok(), apiCatalog)
         .entity(
             new ImmutableServiceOverviewView.Builder()
                 .uriCustomizer(uriCustomizer)

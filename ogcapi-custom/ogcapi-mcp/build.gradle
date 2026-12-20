@@ -3,6 +3,7 @@ maintenance = 'NONE'
 
 dependencies {
     provided 'de.interactive_instruments:ogcapi-common'
+    provided 'de.interactive_instruments:ogcapi-discovery'
     provided 'de.interactive_instruments:ogcapi-foundation'
     provided 'de.interactive_instruments:ogcapi-features-search'
     provided 'de.interactive_instruments:ogcapi-processes'

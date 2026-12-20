@@ -17,6 +17,7 @@ import de.ii.ogcapi.collections.schema.validation.app.JacksonSubTypeIdsSchemaVal
 import de.ii.ogcapi.common.domain.JacksonSubTypeIdsOgcApiCommon;
 import de.ii.ogcapi.crs.app.JacksonSubTypeIdsCrs;
 import de.ii.ogcapi.crud.app.JacksonSubTypeIdsCrud;
+import de.ii.ogcapi.discovery.app.JacksonSubTypeIdsDiscovery;
 import de.ii.ogcapi.features.cityjson.app.JacksonSubTypeIdsCityJson;
 import de.ii.ogcapi.features.core.app.JacksonSubTypeIdsFeaturesCore;
 import de.ii.ogcapi.features.csv.app.JacksonSubTypeIdsCsv;
@@ -35,6 +36,7 @@ import de.ii.ogcapi.foundation.domain.JacksonSubTypeIdsFoundation;
 import de.ii.ogcapi.geometry.simplification.app.JacksonSubTypeIdsGeometrySimplification;
 import de.ii.ogcapi.html.app.JacksonSubTypeIdsHtml;
 import de.ii.ogcapi.json.app.JacksonSubTypeIdsJson;
+import de.ii.ogcapi.markdown.app.JacksonSubTypeIdsMarkdown;
 import de.ii.ogcapi.mcp.app.JacksonSubTypeIdsMcp;
 import de.ii.ogcapi.oas30.app.JacksonSubTypeIdsOas30;
 import de.ii.ogcapi.processes.arazzo.app.JacksonSubTypeIdsProcessesArazzo;
@@ -76,6 +78,7 @@ public interface JacksonSubTypes {
         .add(new JacksonSubTypeIdsCrs())
         .add(new JacksonSubTypeIdsCrud())
         .add(new JacksonSubTypeIdsCsv())
+        .add(new JacksonSubTypeIdsDiscovery())
         .add(new JacksonSubTypeIdsFeaturesCore())
         .add(new JacksonSubTypeIdsFeaturesExtensions())
         .add(new JacksonSubTypeIdsFeaturesHtml())
@@ -90,6 +93,7 @@ public interface JacksonSubTypes {
         .add(new JacksonSubTypeIdsHtml())
         .add(new JacksonSubTypeIdsJson())
         .add(new JacksonSubTypeIdsJsonFg())
+        .add(new JacksonSubTypeIdsMarkdown())
         .add(new JacksonSubTypeIdsMcp())
         .add(new JacksonSubTypeIdsProcessesFeatures())
         .add(new JacksonSubTypeIdsProcessesArazzo())

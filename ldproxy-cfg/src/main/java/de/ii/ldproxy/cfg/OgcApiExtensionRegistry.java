@@ -18,6 +18,7 @@ import de.ii.ogcapi.collections.schema.validation.app.SchemaValidationBuildingBl
 import de.ii.ogcapi.common.domain.CommonBuildingBlock;
 import de.ii.ogcapi.crs.app.CrsBuildingBlock;
 import de.ii.ogcapi.crud.app.CrudBuildingBlock;
+import de.ii.ogcapi.discovery.app.DiscoveryBuildingBlock;
 import de.ii.ogcapi.features.cityjson.app.CityJsonBuildingBlock;
 import de.ii.ogcapi.features.core.app.FeaturesCoreBuildingBlock;
 import de.ii.ogcapi.features.csv.app.FeaturesCsvBuildingBlock;
@@ -38,6 +39,7 @@ import de.ii.ogcapi.foundation.domain.FoundationBuildingBlock;
 import de.ii.ogcapi.geometry.simplification.app.GeometrySimplificationBuildingBlock;
 import de.ii.ogcapi.html.app.HtmlBuildingBlock;
 import de.ii.ogcapi.json.app.JsonBuildingBlock;
+import de.ii.ogcapi.markdown.app.MarkdownBuildingBlock;
 import de.ii.ogcapi.mcp.app.McpBuildingBlock;
 import de.ii.ogcapi.oas30.app.OpenApiBuildingBlock;
 import de.ii.ogcapi.processes.arazzo.app.ProcessesArazzoBuildingBlock;
@@ -78,6 +80,7 @@ class OgcApiExtensionRegistry implements ExtensionRegistry {
             .add(new CommonBuildingBlock())
             .add(new CrsBuildingBlock(null, null))
             .add(new CrudBuildingBlock(null))
+            .add(new DiscoveryBuildingBlock())
             .add(new FeaturesCsvBuildingBlock())
             .add(new FeaturesCoreBuildingBlock(null, null, null))
             .add(new FeaturesExtensionsBuildingBlock())
@@ -93,6 +96,7 @@ class OgcApiExtensionRegistry implements ExtensionRegistry {
             .add(new HtmlBuildingBlock(appContext))
             .add(new JsonBuildingBlock())
             .add(new JsonFgBuildingBlock())
+            .add(new MarkdownBuildingBlock())
             .add(new McpBuildingBlock())
             .add(new ProcessesFeaturesBuildingBlock())
             .add(new ProcessesArazzoBuildingBlock())

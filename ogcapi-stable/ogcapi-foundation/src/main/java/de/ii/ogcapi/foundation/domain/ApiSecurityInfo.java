@@ -7,11 +7,15 @@
  */
 package de.ii.ogcapi.foundation.domain;
 
+import de.ii.xtraplatform.base.domain.auth.User;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface ApiSecurityInfo {
   List<PermissionGroup> getActiveGroups(OgcApiDataV2 apiData);
 
   Map<String, String> getActiveScopes(OgcApiDataV2 apiData);
+
+  boolean isDiscoverable(OgcApiDataV2 apiData, Optional<User> user);
 }

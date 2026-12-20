@@ -9,15 +9,12 @@ package de.ii.ogcapi.profile.codelist.app;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.foundation.domain.ApiBuildingBlock;
-import de.ii.ogcapi.foundation.domain.ConformanceClass;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
-import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.SpecificationMaturity;
 import de.ii.ogcapi.profile.codelist.domain.ImmutableProfileCodelistConfiguration;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -49,7 +46,7 @@ import java.util.Optional;
  */
 @Singleton
 @AutoBind
-public class ProfileCodelistBuildingBlock implements ApiBuildingBlock, ConformanceClass {
+public class ProfileCodelistBuildingBlock implements ApiBuildingBlock {
 
   public static final Optional<SpecificationMaturity> MATURITY =
       Optional.of(SpecificationMaturity.STABLE_OGC);
@@ -61,11 +58,6 @@ public class ProfileCodelistBuildingBlock implements ApiBuildingBlock, Conforman
 
   @Inject
   public ProfileCodelistBuildingBlock() {}
-
-  @Override
-  public List<String> getConformanceClassUris(OgcApiDataV2 apiData) {
-    return List.of("http://www.opengis.net/spec/ogcapi-common-3/1.0/conf/profile-codelists");
-  }
 
   @Override
   public ExtensionConfiguration getDefaultConfiguration() {
