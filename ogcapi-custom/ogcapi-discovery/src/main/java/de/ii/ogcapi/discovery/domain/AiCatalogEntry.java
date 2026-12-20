@@ -7,34 +7,49 @@
  */
 package de.ii.ogcapi.discovery.domain;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.net.URI;
 import java.util.Optional;
 import org.immutables.value.Value;
 
 /**
  * An entry of the AI catalog ({@code /.well-known/ai-catalog.json}): an AI artifact that is
- * retrieved from a URL, e.g. the server card of an MCP server.
+ * retrieved from a URL, e.g. the server card of an MCP server or an agent skill.
  */
 @Value.Immutable
+@JsonDeserialize(builder = ImmutableAiCatalogEntry.Builder.class)
 public interface AiCatalogEntry {
 
   /**
-   * @return the identifier of the artifact, e.g. {@code urn:air:example.com:mcp:weather}
+   * @langEn The identifier of the artifact, a URN according to the AI Catalog specification, for
+   *     example `urn:air:example.com:weather:skill`.
+   * @langDe Der Identifikator des Artefakts, ein URN nach der AI-Catalog-Spezifikation, zum
+   *     Beispiel `urn:air:example.com:weather:skill`.
+   * @since v4.10
    */
   String getIdentifier();
 
   /**
-   * @return the human-readable name of the artifact in the catalog, e.g. the title of the API
+   * @langEn The name of the artifact for humans, for example the title of an API.
+   * @langDe Der Name des Artefakts für Menschen, zum Beispiel der Titel einer API.
+   * @default null
+   * @since v4.10
    */
   Optional<String> getDisplayName();
 
   /**
-   * @return the media type of the artifact, e.g. {@code application/mcp-server-card+json}
+   * @langEn The media type of the artifact, for example `application/agent-skills+md` for an agent
+   *     skill in a Markdown file.
+   * @langDe Der Medientyp des Artefakts, zum Beispiel `application/agent-skills+md` für einen
+   *     Agent-Skill in einer Markdown-Datei.
+   * @since v4.10
    */
   String getType();
 
   /**
-   * @return the URL of the artifact
+   * @langEn The URL of the artifact.
+   * @langDe Die URL des Artefakts.
+   * @since v4.10
    */
   URI getUrl();
 }

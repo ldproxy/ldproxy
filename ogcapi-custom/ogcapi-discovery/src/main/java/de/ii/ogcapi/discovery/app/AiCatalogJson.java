@@ -11,7 +11,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.discovery.domain.AiCatalogEntry;
+import de.ii.ogcapi.discovery.domain.DiscoveryConfiguration;
 import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension;
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.xtraplatform.blobs.domain.ResourceStore;
@@ -31,6 +33,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The AI catalog of the deployment ({@code /.well-known/ai-catalog.json}, AI Catalog specification
@@ -121,22 +126,50 @@ public class AiCatalogJson implements ServiceRootResourceProvider {
     return catalog;
   }
 
+  // the generated entries of all APIs first, then the configured ones; an entry that several APIs
+  // configure, e.g. in the defaults, is listed once
   static List<AiCatalogEntry> getEntries(
       ExtensionRegistry extensionRegistry, List<OgcApiDataV2> apis, URICustomizer rootUri) {
-    return apis.stream()
-        .flatMap(
-            api ->
-                getEntries(extensionRegistry, api, DiscoverySupport.getLandingPageUri(rootUri, api))
-                    .stream())
+    return Stream.concat(
+            apis.stream()
+                .flatMap(
+                    api ->
+                        getGeneratedEntries(
+                            extensionRegistry,
+                            api,
+                            DiscoverySupport.getLandingPageUri(rootUri, api))),
+            apis.stream().flatMap(AiCatalogJson::getConfiguredEntries))
+        .collect(
+            Collectors.toMap(
+                AiCatalogEntry::getIdentifier,
+                Function.identity(),
+                (first, second) -> first,
+                LinkedHashMap::new))
+        .values()
+        .stream()
         .toList();
   }
 
   static List<AiCatalogEntry> getEntries(
       ExtensionRegistry extensionRegistry, OgcApiDataV2 api, URI landingPageUri) {
+    return Stream.concat(
+            getGeneratedEntries(extensionRegistry, api, landingPageUri), getConfiguredEntries(api))
+        .toList();
+  }
+
+  private static Stream<AiCatalogEntry> getGeneratedEntries(
+      ExtensionRegistry extensionRegistry, OgcApiDataV2 api, URI landingPageUri) {
     return extensionRegistry.getExtensionsForType(DiscoveryLinkExtension.class).stream()
         .filter(extension -> extension.isEnabledForApi(api))
-        .flatMap(extension -> extension.getAiCatalogEntries(api, landingPageUri).stream())
-        .toList();
+        .flatMap(extension -> extension.getAiCatalogEntries(api, landingPageUri).stream());
+  }
+
+  private static Stream<AiCatalogEntry> getConfiguredEntries(OgcApiDataV2 api) {
+    return api
+        .getExtension(DiscoveryConfiguration.class)
+        .filter(ExtensionConfiguration::isEnabled)
+        .stream()
+        .flatMap(discovery -> discovery.getAiCatalogEntries().stream());
   }
 
   /** The catalog exists if a file replaces it or if one of the APIs has an entry. */

@@ -34,8 +34,9 @@ import jakarta.inject.Singleton;
  *     specification](https://github.com/Agent-Card/ai-catalog) (version 0.9), with the server card
  *     of the MCP server of each API with the building block [MCP](mcp.md) enabled. MCP clients find
  *     the MCP servers of a host this way. The API overview and the landing pages of these APIs link
- *     to it with the link relation `ai-catalog`. If no API has an MCP server, there is no AI
- *     catalog.
+ *     to it with the link relation `ai-catalog`. Further entries, for example agent skills, are
+ *     configured with `aiCatalogEntries`. Without an MCP server and without a configured entry,
+ *     there is no AI catalog.
  * - `/robots.txt`: allows crawlers to retrieve everything except the paths that an API excludes
  *     with `robotsTxtDisallow`, and points to the sitemap, if there is one.
  * - `/llms.txt`: the APIs in Markdown according to [llmstxt.org](https://llmstxt.org/), with their
@@ -71,8 +72,9 @@ import jakarta.inject.Singleton;
  *     [AI-Catalog-Spezifikation](https://github.com/Agent-Card/ai-catalog) (Version 0.9), mit der
  *     Server-Card des MCP-Servers jeder API, für die der Baustein [MCP](mcp.md) aktiviert ist. MCP-Clients finden
  *     so die MCP-Server eines Hosts. Die API-Übersicht und die Landing Pages dieser APIs verweisen
- *     mit der Link-Relation `ai-catalog` darauf. Hat keine API einen MCP-Server, gibt es keinen
- *     KI-Katalog.
+ *     mit der Link-Relation `ai-catalog` darauf. Weitere Einträge, zum Beispiel Agent-Skills,
+ *     werden mit `aiCatalogEntries` konfiguriert. Ohne MCP-Server und ohne konfigurierten Eintrag
+ *     gibt es keinen KI-Katalog.
  * - `/robots.txt`: erlaubt Crawlern, alles abzurufen, außer den Pfaden, die eine API mit
  *     `robotsTxtDisallow` ausschließt, und verweist auf die Sitemap, sofern es eine gibt.
  * - `/llms.txt`: die APIs in Markdown nach [llmstxt.org](https://llmstxt.org/), mit ihren
