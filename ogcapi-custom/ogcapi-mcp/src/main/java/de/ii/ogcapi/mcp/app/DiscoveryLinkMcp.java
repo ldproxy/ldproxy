@@ -68,6 +68,7 @@ public class DiscoveryLinkMcp implements DiscoveryLinkExtension {
     return List.of(
         new ImmutableAiCatalogEntry.Builder()
             .identifier(McpServerCard.getCatalogIdentifier(apiData, landingPageUri))
+            .displayName(apiData.getLabel())
             .type(McpServerCard.MEDIA_TYPE)
             .url(URI.create(McpServerCard.getCardUri(landingPageUri)))
             .build());

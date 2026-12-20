@@ -112,6 +112,7 @@ public class AiCatalogJson implements ServiceRootResourceProvider {
                 entry -> {
                   Map<String, Object> item = new LinkedHashMap<>();
                   item.put("identifier", entry.getIdentifier());
+                  entry.getDisplayName().ifPresent(name -> item.put("displayName", name));
                   item.put("type", entry.getType());
                   item.put("url", entry.getUrl().toString());
                   return item;
