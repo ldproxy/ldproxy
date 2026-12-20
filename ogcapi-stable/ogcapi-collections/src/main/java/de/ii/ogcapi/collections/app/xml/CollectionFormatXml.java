@@ -9,11 +9,13 @@ package de.ii.ogcapi.collections.app.xml;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
 import de.ii.ogcapi.collections.domain.CollectionFormatExtension;
+import de.ii.ogcapi.collections.domain.CollectionsConfiguration;
 import de.ii.ogcapi.collections.domain.ImmutableCollections;
 import de.ii.ogcapi.collections.domain.OgcApiCollection;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import jakarta.inject.Inject;
@@ -28,6 +30,11 @@ public class CollectionFormatXml implements CollectionFormatExtension {
 
   @Inject
   public CollectionFormatXml() {}
+
+  @Override
+  public Class<? extends ExtensionConfiguration> getBuildingBlockConfigurationType() {
+    return CollectionsConfiguration.class;
+  }
 
   @Override
   public ApiMediaType getMediaType() {
