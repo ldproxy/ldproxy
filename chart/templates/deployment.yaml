@@ -62,16 +62,18 @@ spec:
               containerPort: 7081
               protocol: TCP
           env:
-            - name: STORE_SOURCE_1
-              value: "{type: FS, src: /cfg}"
             - name: JAVA_OPTS
-              value: "-XX:InitialHeapSize=256m -XX:MaxRAMPercentage=75.0"
-            - name: EXTERNAL_URL
-              value: {{ .Values.cfg.externalUrl | quote }}
-            - name: LOG_LEVEL
-              value: {{ .Values.cfg.logLevel | quote }}
-          {{- with .Values.extraEnv }}
-            {{- toYaml . | nindent 12 }}
+              value: {{ .Values.javaOpts | quote }}
+            {{- with include "ldproxy.cfgEnv" . | trim }}{{ . | nindent 12 }}{{ end }}
+          {{- range $name, $value := .Values.extraEnv }}
+          {{- if not (kindIs "invalid" $value) }}
+            - name: {{ $name }}
+              {{- if kindIs "map" $value }}
+              {{- toYaml $value | nindent 14 }}
+              {{- else }}
+              value: {{ toString $value | quote }}
+              {{- end }}
+          {{- end }}
           {{- end }}
           startupProbe:
             {{- toYaml .Values.startupProbe | nindent 12 }}
@@ -84,23 +86,23 @@ spec:
           volumeMounts:
             - name: data-volume
               mountPath: /data
+            {{- if eq (include "ldproxy.isOciSource" .) "true" }}
             - name: cfg-volume
               mountPath: /cfg
+            {{- end }}
           {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
         - name: data-volume
           emptyDir:
-            sizeLimit: 1Gi
+            sizeLimit: {{ .Values.dataVolume.sizeLimit }}
+        {{- if eq (include "ldproxy.isOciSource" .) "true" }}
         - name: cfg-volume
-          {{- if eq .Values.cfg.source.type "OCI" }}
           image:
-            reference: {{ .Values.cfg.source.url | quote }}
-            pullPolicy: IfNotPresent
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
+            reference: {{ required "cfg.source.src is required for type OCI" .Values.cfg.source.src | quote }}
+            pullPolicy: {{ .Values.cfg.source.pullPolicy | default "IfNotPresent" }}
+        {{- end }}
       {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -76,7 +76,7 @@ Für die Bereitstellung von ldproxy wird eine Installation von Helm benötigt. H
 Um ldproxy zu installieren, führen Sie den folgenden Befehl aus:
 
 ```bash
-$ helm install ldproxy oci://ghcr.io/ldproxy/charts/ldproxy
+$ helm install ldproxy oci://registry-1.docker.io/iide/ldproxy-chart
 ```
 
 Der Befehl stellt die aktuellste Version von ldproxy im Kubernetes-Cluster im Default-Namespace bereit.
@@ -84,10 +84,31 @@ Der Befehl stellt die aktuellste Version von ldproxy im Kubernetes-Cluster im De
 Um eine bestehende Installation zu aktualisieren, verwenden Sie den folgenden Befehl:
 
 ```bash
-$ helm upgrade ldproxy oci://ghcr.io/ldproxy/charts/ldproxy
+$ helm upgrade ldproxy oci://registry-1.docker.io/iide/ldproxy-chart
 ```
 
 Die Bereitstellung von ldproxy enthält noch keine APIs – zunächst muss eine Store-Quelle hinzugefügt werden. Um auf die bereitgestellten APIs zugreifen zu können, ist es außerdem in der Regel erforderlich, eine Ingress- oder Gateway-API-Route zu konfigurieren.
 Diese und weitere Konfigurationsoptionen können durch Angabe einer `values.yaml`-Datei mit der Option `-f` beim Aufruf von `helm install` oder `helm upgrade` gesetzt werden.
+Diese `values.yaml` lädt zum Beispiel die Konfiguration aus einem OCI-Image und macht die APIs unter `https://ldproxy.example.org` verfügbar:
+
+```yaml
+cfg:
+  externalUrl: https://ldproxy.example.org
+  source:
+    type: OCI
+    src: oci.example.org/configs/my-cfg:1.0.0
+ingress:
+  enabled: true
+  hosts:
+    - host: ldproxy.example.org
+      paths:
+        - path: /
+          pathType: Prefix
+```
+
+```bash
+helm install ldproxy oci://registry-1.docker.io/iide/ldproxy-chart --version <version> -f values.yaml
+```
+
 Die Dokumentation der Konfigurationsoptionen ist [hier](https://github.com/ldproxy/ldproxy/blob/master/chart/README.md) verfügbar.
 

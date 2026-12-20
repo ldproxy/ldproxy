@@ -2,12 +2,48 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# Settings substituted into cfg.base.yml via environment variables.
+# Empty values are not set, so the application default (in comments) applies.
 cfg:
-  logLevel: "INFO"
   externalUrl: ""
-  source:
-    type: FS
-    url: ""
+  # Additional store source, passed through as is (see StoreSource docs), e.g.
+  #   type: S3
+  #   src: https://minio.example.org/bucket
+  #   content: ALL
+  # Type OCI mounts the image given in src at /cfg and passes it on as type FS with src /cfg.
+  # All other properties are passed through, pullPolicy applies to the image volume only.
+  #   type: OCI
+  #   src: oci.example.org/configs/my-cfg:1.0.0
+  #   pullPolicy: IfNotPresent
+  source: {}
+  modules:
+    startup: ""         # ASYNC
+    minMaturity: ""     # CANDIDATE
+    minMaintenance: ""  # LOW
+  jobs:
+    queue: ""           # LOCAL
+    maxConcurrent: ~    # 1
+  redis:
+    nodes: []
+  auditLog:
+    enabled: ~          # false
+  logging:
+    level: ""           # INFO
+    apiRequests: ~      # false
+    apiRequestUsers: ~  # false
+    apiRequestHeaders: ~ # false
+    apiRequestBodies: ~ # false
+    sqlQueries: ~       # false
+    sqlResults: ~       # false
+    s3: ~               # false
+    configDumps: ~      # false
+    stackTraces: ~      # false
+    wiring: ~           # false
+
+javaOpts: "-XX:InitialHeapSize=256m -XX:MaxRAMPercentage=75.0"
+
+dataVolume:
+  sizeLimit: 1Gi
 
 replicaCount: 1
 
@@ -20,6 +56,7 @@ image:
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
+namespaceOverride: ""
 
 serviceAccount:
   # Specifies whether a service account should be created
@@ -51,6 +88,7 @@ service:
   type: ClusterIP
   port: 7080
   opsPort: 7081
+  annotations: {}
 
 httproute:
   enabled: false
@@ -58,6 +96,7 @@ httproute:
   gatewayNs: ""
   hostname: ""
   annotations: {}
+  additionalLabels: {}
   path: /
   # Exposes the ops port (health, metrics) under this prefix; leave empty to keep it internal.
   pathOps: ""
@@ -118,7 +157,16 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
-extraEnv: []
+# Additional environment variables, keyed by name. Maps merge across values files,
+# so each layer can add or override single variables, or remove one by setting it to null.
+# A map value is used as is, e.g. for valueFrom.
+extraEnv: {}
+#  CFG_DIR: /cfg/
+#  DB_HOST:
+#    valueFrom:
+#      secretKeyRef:
+#        name: db-app
+#        key: host
 
 # Additional volumes on the output Deployment definition.
 extraVolumes: []
