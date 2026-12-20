@@ -12,9 +12,9 @@ node {
 
 ext {
     workingDir = new File(project.buildDir, 'markdown').absolutePath
-    cliVersion = 'v4.3.5'
-    editorVersion = 'v2.0.1'
-    xtratilerVersion = 'main' //'v1.0.0'
+    cliVersion = 'v4.4.2'
+    editorVersion = 'v2.0.5'
+    xtratilerVersion = 'v2.0.0'
 }
 
 def docsDownload(List<String> files, File targetDir, Closure<?> process = null) {
