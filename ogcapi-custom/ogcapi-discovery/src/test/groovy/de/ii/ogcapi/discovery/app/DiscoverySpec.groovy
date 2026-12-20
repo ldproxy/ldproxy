@@ -66,7 +66,7 @@ class DiscoverySpec extends Specification {
             [("${landingPage}/mcp".toString()): [new ImmutableLink.Builder().rel('service-meta').href("${landingPage}/mcp/server-card").type('application/mcp-server-card+json').title('MCP server card').build()]]
         }
         mcp.getAiCatalogEntries(_ as OgcApiDataV2, _ as URI) >> { OgcApiDataV2 apiData, URI landingPage ->
-            [new ImmutableAiCatalogEntry.Builder().identifier("urn:air:example.com:mcp:${apiData.id}").type('application/mcp-server-card+json').url(URI.create("${landingPage}/mcp/server-card")).build()]
+            [new ImmutableAiCatalogEntry.Builder().identifier("urn:air:example.com:mcp:${apiData.id}").displayName(apiData.label).type('application/mcp-server-card+json').url(URI.create("${landingPage}/mcp/server-card")).build()]
         }
 
         def conformance = Stub(ConformanceClass)
@@ -150,7 +150,7 @@ class DiscoverySpec extends Specification {
         then:
         catalog == [
                 specVersion: '0.9',
-                entries    : [[identifier: 'urn:air:example.com:mcp:a', type: 'application/mcp-server-card+json', url: "${ROOT}/a/mcp/server-card".toString()]]]
+                entries    : [[identifier: 'urn:air:example.com:mcp:a', displayName: 'A', type: 'application/mcp-server-card+json', url: "${ROOT}/a/mcp/server-card".toString()]]]
     }
 
     def 'there is no AI catalog without an entry or a file'() {

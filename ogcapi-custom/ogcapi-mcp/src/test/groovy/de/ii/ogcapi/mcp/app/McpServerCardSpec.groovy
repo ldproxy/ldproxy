@@ -88,6 +88,7 @@ class McpServerCardSpec extends Specification {
         then:
         entries.size() == 1
         entries[0].identifier == 'urn:air:bag.ldproxy.net:mcp:bag'
+        entries[0].displayName == Optional.of('BAG')
         entries[0].type == 'application/mcp-server-card+json'
         entries[0].url == URI.create('https://Bag.LDProxy.net:8443/bag/mcp/server-card')
         contexts.keySet() == ['https://Bag.LDProxy.net:8443/bag/mcp'] as Set

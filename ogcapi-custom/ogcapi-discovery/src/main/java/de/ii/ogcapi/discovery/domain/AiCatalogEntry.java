@@ -8,6 +8,7 @@
 package de.ii.ogcapi.discovery.domain;
 
 import java.net.URI;
+import java.util.Optional;
 import org.immutables.value.Value;
 
 /**
@@ -21,6 +22,11 @@ public interface AiCatalogEntry {
    * @return the identifier of the artifact, e.g. {@code urn:air:example.com:mcp:weather}
    */
   String getIdentifier();
+
+  /**
+   * @return the human-readable name of the artifact in the catalog, e.g. the title of the API
+   */
+  Optional<String> getDisplayName();
 
   /**
    * @return the media type of the artifact, e.g. {@code application/mcp-server-card+json}
