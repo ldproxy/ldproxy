@@ -46,6 +46,10 @@ import jakarta.inject.Singleton;
  *     the resources are published below it, e.g. `https://example.com/apis/robots.txt`. Crawlers
  *     and agents look for them at the root of the host, so the reverse proxy should forward
  *     `/robots.txt`, `/llms.txt`, `/sitemap.xml` and `/.well-known/api-catalog` to these paths.
+ *     <p>Agents that find the APIs this way read them best in a compact form. It is therefore
+ *     recommended to enable the building block [Markdown](markdown.md) as well: agents that request
+ *     `text/markdown` then receive the API overview, the landing pages and the collections in
+ *     Markdown.
  * @scopeDe Die Ressourcen beschreiben alle APIs des Deployments, für die dieser Baustein aktiviert
  *     ist:
  *     <p><code>
@@ -73,6 +77,10 @@ import jakarta.inject.Singleton;
  *     Crawler und Agenten suchen sie im Wurzelverzeichnis des Hosts, daher sollte der Reverse Proxy
  *     `/robots.txt`, `/llms.txt`, `/sitemap.xml` und `/.well-known/api-catalog` an diese Pfade
  *     weiterleiten.
+ *     <p>Agenten, die die APIs auf diesem Weg finden, lesen sie am besten in einer kompakten Form.
+ *     Es wird daher empfohlen, auch den Baustein [Markdown](markdown.md) zu aktivieren: Agenten,
+ *     die `text/markdown` anfordern, erhalten dann die API-Übersicht, die Landing Pages und die
+ *     Collections in Markdown.
  * @ref:cfg {@link de.ii.ogcapi.discovery.domain.DiscoveryConfiguration}
  * @ref:cfgProperties {@link de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration}
  */

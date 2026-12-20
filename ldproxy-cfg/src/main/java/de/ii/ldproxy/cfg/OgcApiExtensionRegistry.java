@@ -39,6 +39,7 @@ import de.ii.ogcapi.foundation.domain.FoundationBuildingBlock;
 import de.ii.ogcapi.geometry.simplification.app.GeometrySimplificationBuildingBlock;
 import de.ii.ogcapi.html.app.HtmlBuildingBlock;
 import de.ii.ogcapi.json.app.JsonBuildingBlock;
+import de.ii.ogcapi.markdown.app.MarkdownBuildingBlock;
 import de.ii.ogcapi.mcp.app.McpBuildingBlock;
 import de.ii.ogcapi.oas30.app.OpenApiBuildingBlock;
 import de.ii.ogcapi.profile.codelist.app.ProfileCodelistBuildingBlock;
@@ -93,6 +94,7 @@ class OgcApiExtensionRegistry implements ExtensionRegistry {
             .add(new HtmlBuildingBlock(appContext))
             .add(new JsonBuildingBlock())
             .add(new JsonFgBuildingBlock())
+            .add(new MarkdownBuildingBlock())
             .add(new McpBuildingBlock())
             .add(new OpenApiBuildingBlock())
             .add(new ProfileCodelistBuildingBlock())

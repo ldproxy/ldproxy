@@ -13,6 +13,7 @@ import de.ii.ogcapi.html.domain.ImmutableHtmlConfiguration
 import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration
 import de.ii.ogcapi.features.search.domain.ImmutableSearchConfiguration
 import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension
+import de.ii.ogcapi.foundation.domain.MarkdownSupport
 import de.ii.ogcapi.foundation.domain.ConformanceClass
 import de.ii.ogcapi.foundation.domain.ImmutableFeatureTypeConfigurationOgcApi
 import de.ii.ogcapi.foundation.domain.ApiCatalogEntry
@@ -132,7 +133,7 @@ class DiscoverySpec extends Specification {
 
     def 'llms.txt describes the APIs and links to their definitions'() {
         given:
-        def llmsTxt = new LlmsTxt(Stub(I18n), Stub(EntityDataDefaultsStore), registryWithOpenApi(), Stub(ResourceStore))
+        def llmsTxt = new LlmsTxt(Stub(I18n), Stub(EntityDataDefaultsStore), new ApiOverviewMarkdownImpl(Stub(EntityDataDefaultsStore), registryWithOpenApi()), Stub(ResourceStore))
 
         when:
         def withCollections = new ImmutableOgcApiDataV2.Builder()
@@ -167,16 +168,16 @@ class DiscoverySpec extends Specification {
 
         when:
         ['ogcapi-features-3', 'ogcapi-features-1', 'ogcapi-features-n', 'ogcapi-moving-features', 'tms', 'other-1'].each {
-            LlmsTxt.addStandard(standards, it)
+            MarkdownSupport.addStandard(standards, it)
         }
 
         then:
-        LlmsTxt.formatStandards(standards) == 'OGC API - Features (Parts 1, 3), OGC API - Moving Features, OGC Two Dimensional Tile Matrix Set, other-1'
+        MarkdownSupport.formatStandards(standards) == 'OGC API - Features (Parts 1, 3), OGC API - Moving Features, OGC Two Dimensional Tile Matrix Set, other-1'
     }
 
     def 'HTML in descriptions becomes Markdown'() {
         expect:
-        LlmsTxt.toMarkdown(html) == markdown
+        MarkdownSupport.toMarkdown(html) == markdown
 
         where:
         html                                                             || markdown
@@ -187,8 +188,8 @@ class DiscoverySpec extends Specification {
 
     def 'first sentences are short'() {
         expect:
-        LlmsTxt.firstSentence('Version 1.2 of the data. More text.') == 'Version 1.2 of the data.'
-        LlmsTxt.firstSentence('x' * 300).length() == 200
+        MarkdownSupport.firstSentence('Version 1.2 of the data. More text.') == 'Version 1.2 of the data.'
+        MarkdownSupport.firstSentence('x' * 300).length() == 200
     }
 
     def "stored queries and processes are linked if enabled for the API"() {

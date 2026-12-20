@@ -174,6 +174,7 @@ public abstract class ApiCatalogProvider implements ServiceListingProvider, ApiE
     ApiMediaType mediaType = getApiMediaType();
     List<ApiMediaType> alternateMediaTypes =
         extensionRegistry.getExtensionsForType(ApiCatalogProvider.class).stream()
+            .filter(ApiCatalogProvider::isEnabled)
             .map(ApiCatalogProvider::getApiMediaType)
             .filter(candidate -> !candidate.label().equals(mediaType.label()))
             .collect(Collectors.toList());

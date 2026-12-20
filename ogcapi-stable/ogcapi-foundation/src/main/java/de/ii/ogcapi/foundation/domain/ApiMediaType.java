@@ -39,6 +39,13 @@ public interface ApiMediaType {
           .label("XML")
           .parameter("xml")
           .build();
+  ApiMediaType MARKDOWN_MEDIA_TYPE =
+      new ImmutableApiMediaType.Builder()
+          .type(new MediaType("text", "markdown", Map.of("charset", "utf-8")))
+          .label("Markdown")
+          .parameter("md")
+          .qs(500)
+          .build();
   ApiMediaType JSON_SCHEMA_MEDIA_TYPE =
       new ImmutableApiMediaType.Builder()
           .type(new MediaType("application", "schema+json"))
