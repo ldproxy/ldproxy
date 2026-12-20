@@ -13,6 +13,7 @@ import de.ii.ogcapi.html.domain.ImmutableHtmlConfiguration
 import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration
 import de.ii.ogcapi.features.search.domain.ImmutableSearchConfiguration
 import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension
+import de.ii.ogcapi.discovery.domain.ImmutableAiCatalogEntry
 import de.ii.ogcapi.foundation.domain.MarkdownSupport
 import de.ii.ogcapi.foundation.domain.ConformanceClass
 import de.ii.ogcapi.foundation.domain.ImmutableFeatureTypeConfigurationOgcApi
@@ -60,6 +61,12 @@ class DiscoverySpec extends Specification {
         mcp.isEnabledForApi(_ as OgcApiDataV2) >> { OgcApiDataV2 apiData -> apiData.id == 'a' }
         mcp.getDiscoveryLinks(_ as OgcApiDataV2, _ as URI) >> { OgcApiDataV2 apiData, URI landingPage ->
             [new ImmutableLink.Builder().rel('service').href("${landingPage}/mcp").type('application/json').title('MCP server').build()]
+        }
+        mcp.getApiCatalogContexts(_ as OgcApiDataV2, _ as URI) >> { OgcApiDataV2 apiData, URI landingPage ->
+            [("${landingPage}/mcp".toString()): [new ImmutableLink.Builder().rel('service-meta').href("${landingPage}/mcp/server-card").type('application/mcp-server-card+json').title('MCP server card').build()]]
+        }
+        mcp.getAiCatalogEntries(_ as OgcApiDataV2, _ as URI) >> { OgcApiDataV2 apiData, URI landingPage ->
+            [new ImmutableAiCatalogEntry.Builder().identifier("urn:air:example.com:mcp:${apiData.id}").type('application/mcp-server-card+json').url(URI.create("${landingPage}/mcp/server-card")).build()]
         }
 
         def conformance = Stub(ConformanceClass)
@@ -120,15 +127,44 @@ class DiscoverySpec extends Specification {
         def result = linkset.getLinkset(apis, [additional] as List<ApiCatalogEntry>, new URICustomizer(ROOT), "${ROOT}/.well-known/api-catalog")
 
         then:
-        result.linkset.size() == 3
+        result.linkset.size() == 4
         result.linkset[0].anchor == "${ROOT}/.well-known/api-catalog"
         result.linkset[0].item*.href == ["${ROOT}/a", "${ROOT}/b", 'https://other.example.com/ext']
         result.linkset[1].anchor == "${ROOT}/a"
         result.linkset[1].'service-desc' == [[href: "${ROOT}/a/api?f=json", type: 'application/vnd.oai.openapi+json', title: 'API definition (application/vnd.oai.openapi+json)']]
         result.linkset[1].'service-doc' == [[href: "${ROOT}/a/api?f=html", type: 'text/html', title: 'API documentation (text/html)']]
         result.linkset[1].service == [[href: "${ROOT}/a/mcp", type: 'application/json', title: 'MCP server']]
-        result.linkset[2].anchor == "${ROOT}/b"
-        !result.linkset[2].containsKey('service')
+        result.linkset[2].anchor == "${ROOT}/a/mcp"
+        result.linkset[2].'service-meta' == [[href: "${ROOT}/a/mcp/server-card", type: 'application/mcp-server-card+json', title: 'MCP server card']]
+        result.linkset[3].anchor == "${ROOT}/b"
+        !result.linkset[3].containsKey('service')
+    }
+
+    def 'AI catalog lists the server cards of the APIs with an MCP server'() {
+        given:
+        def apis = [api('a', 'A'), api('b', 'B')]
+
+        when:
+        def catalog = AiCatalogJson.getCatalog(AiCatalogJson.getEntries(registryWithOpenApi(), apis, new URICustomizer(ROOT)))
+
+        then:
+        catalog == [
+                specVersion: '0.9',
+                entries    : [[identifier: 'urn:air:example.com:mcp:a', type: 'application/mcp-server-card+json', url: "${ROOT}/a/mcp/server-card".toString()]]]
+    }
+
+    def 'there is no AI catalog without an entry or a file'() {
+        given:
+        def noFile = Stub(ResourceStore)
+        noFile.has(_) >> false
+        def file = Stub(ResourceStore)
+        file.has(_) >> true
+        def registry = registryWithOpenApi()
+
+        expect:
+        !AiCatalogJson.hasCatalog(registry, noFile, [api('b', 'B')], new URICustomizer(ROOT))
+        AiCatalogJson.hasCatalog(registry, noFile, [api('a', 'A'), api('b', 'B')], new URICustomizer(ROOT))
+        AiCatalogJson.hasCatalog(registry, file, [api('b', 'B')], new URICustomizer(ROOT))
     }
 
     def 'llms.txt describes the APIs and links to their definitions'() {

@@ -10,6 +10,7 @@ package de.ii.ogcapi.discovery.app;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.azahnen.dagger.annotations.AutoBind;
+import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension;
 import de.ii.ogcapi.foundation.domain.ApiCatalogEntry;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.Link;
@@ -33,7 +34,8 @@ import java.util.Optional;
 /**
  * The API catalog of the deployment as a linkset ({@code /.well-known/api-catalog}, RFC 9727). The
  * first entry lists the landing pages of all APIs as items, every further entry the links of one
- * API to its definition and documentation.
+ * API to its definition and documentation, or the links of a further service of an API, e.g. its
+ * MCP server.
  */
 @Singleton
 @AutoBind
@@ -121,28 +123,45 @@ public class ApiCatalogLinkset implements ServiceRootResourceProvider {
 
     for (OgcApiDataV2 api : apis) {
       URI landingPage = DiscoverySupport.getLandingPageUri(rootUri, api);
-      Map<String, Object> entry = new LinkedHashMap<>();
-      entry.put("anchor", landingPage.toString());
-      for (Link link : DiscoverySupport.getApiLinks(extensionRegistry, landingPage, api)) {
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> targets =
-            (List<Map<String, Object>>)
-                entry.computeIfAbsent(link.getRel(), rel -> new ArrayList<>());
-        Map<String, Object> target = new LinkedHashMap<>();
-        target.put("href", link.getHref());
-        if (Objects.nonNull(link.getType())) {
-          target.put("type", link.getType());
-        }
-        if (Objects.nonNull(link.getTitle())) {
-          target.put("title", link.getTitle());
-        }
-        targets.add(target);
-      }
+      Map<String, Object> entry =
+          getContext(
+              landingPage.toString(),
+              DiscoverySupport.getApiLinks(extensionRegistry, landingPage, api));
       if (entry.size() > 1) {
         linkset.add(entry);
       }
+
+      extensionRegistry.getExtensionsForType(DiscoveryLinkExtension.class).stream()
+          .filter(extension -> extension.isEnabledForApi(api))
+          .flatMap(
+              extension -> extension.getApiCatalogContexts(api, landingPage).entrySet().stream())
+          .map(context -> getContext(context.getKey(), context.getValue()))
+          .filter(context -> context.size() > 1)
+          .forEach(linkset::add);
     }
 
     return Map.of("linkset", linkset);
+  }
+
+  /** A link context of the linkset: the anchor and the link targets by relation type. */
+  private static Map<String, Object> getContext(String anchor, List<Link> links) {
+    Map<String, Object> context = new LinkedHashMap<>();
+    context.put("anchor", anchor);
+    for (Link link : links) {
+      @SuppressWarnings("unchecked")
+      List<Map<String, Object>> targets =
+          (List<Map<String, Object>>)
+              context.computeIfAbsent(link.getRel(), rel -> new ArrayList<>());
+      Map<String, Object> target = new LinkedHashMap<>();
+      target.put("href", link.getHref());
+      if (Objects.nonNull(link.getType())) {
+        target.put("type", link.getType());
+      }
+      if (Objects.nonNull(link.getTitle())) {
+        target.put("title", link.getTitle());
+      }
+      targets.add(target);
+    }
+    return context;
   }
 }
