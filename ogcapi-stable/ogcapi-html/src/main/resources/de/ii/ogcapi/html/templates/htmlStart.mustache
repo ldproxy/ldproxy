@@ -17,6 +17,8 @@
 {{/keywords}}
 
 {{#canonicalUrl}}<link rel="canonical" href="{{.}}"/>{{/canonicalUrl}}
+{{#headLinks}}<link rel="{{rel}}" href="{{href}}"{{#type}} type="{{.}}"{{/type}}/>
+{{/headLinks}}
 {{#metaPagination}}{{#url}}<link rel="{{label}}" href="{{path}}{{#queryWithout}}limit,offset{{/queryWithout}}{{.}}"/>{{/url}}{{/metaPagination}}
 
 {{> style-common}}

@@ -21,11 +21,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.immutables.value.Value;
 
 public abstract class OgcApiView extends View {
+
+  // links to the catalogs of a deployment, which agents look for in the head of an HTML page, too
+  private static final Set<String> HEAD_LINK_RELS = Set.of("api-catalog", "ai-catalog");
 
   public abstract URICustomizer uriCustomizer();
 
@@ -126,6 +130,10 @@ public abstract class OgcApiView extends View {
 
   public OgcApiView(String templateName) {
     super(String.format("/templates/%s", templateName), Charsets.UTF_8);
+  }
+
+  public List<Link> getHeadLinks() {
+    return rawLinks().stream().filter(link -> HEAD_LINK_RELS.contains(link.getRel())).toList();
   }
 
   public List<NavigationDTO> getFormats() {
