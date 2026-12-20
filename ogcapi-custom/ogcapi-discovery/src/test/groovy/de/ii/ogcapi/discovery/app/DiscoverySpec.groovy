@@ -7,7 +7,9 @@
  */
 package de.ii.ogcapi.discovery.app
 
+import de.ii.ogcapi.collections.domain.ImmutableCollectionsConfiguration
 import de.ii.ogcapi.common.domain.ApiDefinitionFormatExtension
+import de.ii.ogcapi.html.domain.ImmutableHtmlConfiguration
 import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration
 import de.ii.ogcapi.features.search.domain.ImmutableSearchConfiguration
 import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension
@@ -80,7 +82,7 @@ class DiscoverySpec extends Specification {
 
     def 'robots.txt allows everything by default'() {
         when:
-        def robotsTxt = RobotsTxt.getRobotsTxt([api('a', 'A'), api('b', 'B')], new URICustomizer(ROOT), null)
+        def robotsTxt = RobotsTxt.getRobotsTxt([api('a', 'A'), api('b', 'B')], new URICustomizer(ROOT), null, Optional.empty())
 
         then:
         robotsTxt == 'User-agent: *\nDisallow:\n'
@@ -91,13 +93,16 @@ class DiscoverySpec extends Specification {
         def robotsTxt = RobotsTxt.getRobotsTxt(
                 [api('a', 'A', ['/collections/x/items', 'tiles']), api('b', 'B')],
                 new URICustomizer(ROOT),
-                'search=yes, ai-train=no')
+                'search=yes, ai-train=no',
+                Optional.of("${ROOT}/sitemap.xml".toString()))
 
         then:
         robotsTxt == 'User-agent: *\n' +
                 'Content-Signal: search=yes, ai-train=no\n' +
                 'Disallow: /prefix/a/collections/x/items\n' +
-                'Disallow: /prefix/a/tiles\n'
+                'Disallow: /prefix/a/tiles\n' +
+                '\n' +
+                'Sitemap: https://example.com/prefix/sitemap.xml\n'
     }
 
     def 'API catalog lists the landing pages and the API definitions'() {
@@ -207,5 +212,75 @@ class DiscoverySpec extends Specification {
         queryLinks*.href == ["${ROOT}/a/search?f=json".toString()]
         processLinks*.rel == ['http://www.opengis.net/def/rel/ogc/1.0/processes']
         processLinks*.href == ["${ROOT}/a/processes?f=json".toString()]
+        storedQueries.getSitemapPaths(withSearch) == ['search']
+        processes.getSitemapPaths(withSearch) == ['processes']
+    }
+
+    static OgcApiDataV2 indexable(OgcApiDataV2 api, Boolean noIndex, boolean collections = true) {
+        return new ImmutableOgcApiDataV2.Builder()
+                .from(api)
+                .addExtensions(new ImmutableHtmlConfiguration.Builder().enabled(true).noIndexEnabled(noIndex).build())
+                .addExtensions(new ImmutableCollectionsConfiguration.Builder().enabled(collections).build())
+                .putCollections('roads', new ImmutableFeatureTypeConfigurationOgcApi.Builder().id('roads').label('Roads').build())
+                .putCollections('buildings', new ImmutableFeatureTypeConfigurationOgcApi.Builder().id('buildings').label('Buildings').build())
+                .putCollections('hidden', new ImmutableFeatureTypeConfigurationOgcApi.Builder().id('hidden').label('Hidden').enabled(false).build())
+                .build()
+    }
+
+    def 'sitemap lists the pages of the APIs that may be indexed'() {
+        given:
+        def apis = [
+                indexable(api('a', 'A'), false),
+                indexable(api('b', 'B'), true),
+                indexable(api('c', 'C'), false, false),
+                api('d', 'D')]
+
+        when:
+        def sitemap = SitemapXml.getSitemapXml(apis, new URICustomizer(ROOT), true, { it.id == 'a' ? ['search', 'processes'] : [] })
+
+        then:
+        sitemap.isPresent()
+        sitemap.get().contains('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
+        (sitemap.get() =~ /<loc>([^<]*)<\/loc>/).collect { it[1] } == [
+                "${ROOT}/",
+                "${ROOT}/a",
+                "${ROOT}/a/collections",
+                "${ROOT}/a/collections/buildings",
+                "${ROOT}/a/collections/roads",
+                "${ROOT}/a/search",
+                "${ROOT}/a/processes",
+                "${ROOT}/c"]*.toString()
+    }
+
+    def 'sitemap leaves out the overview if it may not be indexed'() {
+        when:
+        def sitemap = SitemapXml.getSitemapXml([indexable(api('a', 'A'), false, false)], new URICustomizer(ROOT), false, { [] })
+
+        then:
+        sitemap.get() == '<?xml version="1.0" encoding="UTF-8"?>\n' +
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+                "  <url><loc>${ROOT}/a</loc></url>\n" +
+                '</urlset>\n'
+    }
+
+    def 'there is no sitemap if no API may be indexed'() {
+        given:
+        def apis = [indexable(api('a', 'A'), true), api('b', 'B')]
+        def store = Stub(ResourceStore)
+        store.has(_) >> false
+
+        expect:
+        SitemapXml.getSitemapXml(apis, new URICustomizer(ROOT), true, { ['search'] }).isEmpty()
+        !SitemapXml.hasSitemap(apis, store)
+        SitemapXml.hasSitemap([indexable(api('a', 'A'), false)], store)
+    }
+
+    def 'a sitemap file in the resource store counts as a sitemap'() {
+        given:
+        def store = Stub(ResourceStore)
+        store.has(_) >> true
+
+        expect:
+        SitemapXml.hasSitemap([api('a', 'A')], store)
     }
 }

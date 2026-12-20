@@ -43,4 +43,9 @@ public class DiscoveryLinkProcesses implements DiscoveryLinkExtension {
             .title("Processes")
             .build());
   }
+
+  @Override
+  public List<String> getSitemapPaths(OgcApiDataV2 apiData) {
+    return List.of("processes");
+  }
 }

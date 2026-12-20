@@ -43,4 +43,9 @@ public class DiscoveryLinkStoredQueries implements DiscoveryLinkExtension {
             .title("Stored queries")
             .build());
   }
+
+  @Override
+  public List<String> getSitemapPaths(OgcApiDataV2 apiData) {
+    return List.of("search");
+  }
 }

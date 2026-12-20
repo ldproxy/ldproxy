@@ -17,9 +17,10 @@ import jakarta.inject.Singleton;
 /**
  * @title Discovery
  * @langEn Resources at the root of the deployment that help crawlers, AI agents and catalogs to
- *     find and use the APIs: an API catalog, `robots.txt` and `llms.txt`.
+ *     find and use the APIs: an API catalog, `robots.txt`, `llms.txt` and `sitemap.xml`.
  * @langDe Ressourcen im Wurzelverzeichnis des Deployments, mit denen Crawler, KI-Agenten und
- *     Kataloge die APIs finden und nutzen können: ein API-Katalog, `robots.txt` und `llms.txt`.
+ *     Kataloge die APIs finden und nutzen können: ein API-Katalog, `robots.txt`, `llms.txt` und
+ *     `sitemap.xml`.
  * @scopeEn The resources describe all APIs of the deployment for which this building block is
  *     enabled:
  *     <p><code>
@@ -29,17 +30,22 @@ import jakarta.inject.Singleton;
  *     processes and MCP server. The API overview and the landing pages link to it with the link
  *     relation `api-catalog`.
  * - `/robots.txt`: allows crawlers to retrieve everything except the paths that an API excludes
- *     with `robotsTxtDisallow`.
+ *     with `robotsTxtDisallow`, and points to the sitemap, if there is one.
  * - `/llms.txt`: the APIs in Markdown according to [llmstxt.org](https://llmstxt.org/), with their
  *     descriptions, the implemented standards, the same links as in the API catalog and the
  *     collections, plus general hints how to use the APIs; linked from the API overview.
+ * - `/sitemap.xml`: the HTML pages that search engines may index: the landing page, the
+ *     collections, each collection and, if enabled, the stored queries and the processes of every
+ *     API with `noIndexEnabled: false` in the HTML
+ *     building block, and the API overview, if the HTML defaults of all APIs set it as well. If no
+ *     API may be indexed, there is no sitemap.
  *     </code>
- *     <p>A file `robots.txt` or `llms.txt` in the directory `root-resources` of the resource store
- *     replaces the generated resource.
+ *     <p>A file `robots.txt`, `llms.txt` or `sitemap.xml` in the directory `root-resources` of the
+ *     resource store replaces the generated resource.
  *     <p>If the external URL of the deployment has a path, for example `https://example.com/apis/`,
  *     the resources are published below it, e.g. `https://example.com/apis/robots.txt`. Crawlers
  *     and agents look for them at the root of the host, so the reverse proxy should forward
- *     `/robots.txt`, `/llms.txt` and `/.well-known/api-catalog` to these paths.
+ *     `/robots.txt`, `/llms.txt`, `/sitemap.xml` and `/.well-known/api-catalog` to these paths.
  * @scopeDe Die Ressourcen beschreiben alle APIs des Deployments, für die dieser Baustein aktiviert
  *     ist:
  *     <p><code>
@@ -49,18 +55,24 @@ import jakarta.inject.Singleton;
  *     gespeicherten Abfragen, Prozessen und ihrem MCP-Server. Die API-Übersicht und die Landing
  *     Pages verweisen mit der Link-Relation `api-catalog` darauf.
  * - `/robots.txt`: erlaubt Crawlern, alles abzurufen, außer den Pfaden, die eine API mit
- *     `robotsTxtDisallow` ausschließt.
+ *     `robotsTxtDisallow` ausschließt, und verweist auf die Sitemap, sofern es eine gibt.
  * - `/llms.txt`: die APIs in Markdown nach [llmstxt.org](https://llmstxt.org/), mit ihren
  *     Beschreibungen, den implementierten Standards, denselben Links wie im API-Katalog und den
  *     Collections, sowie allgemeinen Hinweisen zur Nutzung der APIs; verlinkt aus der
  *     API-Übersicht.
+ * - `/sitemap.xml`: die HTML-Seiten, die Suchmaschinen indexieren dürfen: die Landing Page, die
+ *     Collections, jede Collection und, sofern aktiviert, die gespeicherten Abfragen und die Prozesse
+ *     jeder API mit `noIndexEnabled: false` im HTML-Baustein, und
+ *     die API-Übersicht, sofern die HTML-Voreinstellungen aller APIs dies ebenfalls setzen. Darf
+ *     keine API indexiert werden, gibt es keine Sitemap.
  *     </code>
- *     <p>Eine Datei `robots.txt` oder `llms.txt` im Verzeichnis `root-resources` des
+ *     <p>Eine Datei `robots.txt`, `llms.txt` oder `sitemap.xml` im Verzeichnis `root-resources` des
  *     Ressourcen-Speichers ersetzt die generierte Ressource.
  *     <p>Hat die externe URL des Deployments einen Pfad, zum Beispiel `https://example.com/apis/`,
  *     werden die Ressourcen darunter veröffentlicht, z.B. `https://example.com/apis/robots.txt`.
  *     Crawler und Agenten suchen sie im Wurzelverzeichnis des Hosts, daher sollte der Reverse Proxy
- *     `/robots.txt`, `/llms.txt` und `/.well-known/api-catalog` an diese Pfade weiterleiten.
+ *     `/robots.txt`, `/llms.txt`, `/sitemap.xml` und `/.well-known/api-catalog` an diese Pfade
+ *     weiterleiten.
  * @ref:cfg {@link de.ii.ogcapi.discovery.domain.DiscoveryConfiguration}
  * @ref:cfgProperties {@link de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration}
  */

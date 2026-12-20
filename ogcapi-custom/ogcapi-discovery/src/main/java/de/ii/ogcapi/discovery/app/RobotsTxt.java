@@ -25,8 +25,9 @@ import java.util.Optional;
 
 /**
  * {@code robots.txt} at the root of the deployment. Crawlers may retrieve everything except the
- * paths that an API excludes with {@code robotsTxtDisallow}. A file {@code robots.txt} in the
- * resource store directory {@code root-resources} replaces the generated one.
+ * paths that an API excludes with {@code robotsTxtDisallow}. If there is a sitemap, a {@code
+ * Sitemap} line points to it. A file {@code robots.txt} in the resource store directory {@code
+ * root-resources} replaces the generated one.
  */
 @Singleton
 @AutoBind
@@ -61,18 +62,31 @@ public class RobotsTxt implements ServiceRootResourceProvider {
       return custom;
     }
 
+    List<OgcApiDataV2> apis = DiscoverySupport.getApis(services);
+    Optional<String> sitemapUri =
+        SitemapXml.hasSitemap(apis, rootResourcesStore)
+            ? Optional.of(DiscoverySupport.getRootResourceUri(rootUri, SITEMAP_XML))
+            : Optional.empty();
+
     return Optional.of(
         Response.ok(
                 getRobotsTxt(
-                    DiscoverySupport.getApis(services),
+                    apis,
                     rootUri,
                     DiscoverySupport.getDiscoveryDefaults(defaultsStore)
-                        .getRobotsTxtContentSignal()),
+                        .getRobotsTxtContentSignal(),
+                    sitemapUri),
                 MEDIA_TYPE)
             .build());
   }
 
-  static String getRobotsTxt(List<OgcApiDataV2> apis, URICustomizer rootUri, String contentSignal) {
+  // the length depends on the configured paths, a presized buffer would be a guess
+  @SuppressWarnings("PMD.InsufficientStringBufferDeclaration")
+  static String getRobotsTxt(
+      List<OgcApiDataV2> apis,
+      URICustomizer rootUri,
+      String contentSignal,
+      Optional<String> sitemapUri) {
     StringBuilder robotsTxt = new StringBuilder("User-agent: *\n");
 
     if (Objects.nonNull(contentSignal) && !contentSignal.isBlank()) {
@@ -100,6 +114,8 @@ public class RobotsTxt implements ServiceRootResourceProvider {
     } else {
       disallow.forEach(path -> robotsTxt.append("Disallow: ").append(path).append('\n'));
     }
+
+    sitemapUri.ifPresent(uri -> robotsTxt.append("\nSitemap: ").append(uri).append('\n'));
 
     return robotsTxt.toString();
   }

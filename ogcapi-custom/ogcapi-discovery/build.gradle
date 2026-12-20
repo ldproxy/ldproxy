@@ -1,7 +1,7 @@
 maturity = 'PROPOSAL'
 maintenance = 'NONE'
-description = 'Resources at the root of the deployment for crawlers, agents and catalogs: API catalog, robots.txt and llms.txt.'
-descriptionDe = 'Ressourcen im Wurzelverzeichnis des Deployments für Crawler, Agenten und Kataloge: API-Katalog, robots.txt und llms.txt.'
+description = 'Resources at the root of the deployment for crawlers, agents and catalogs: API catalog, robots.txt, llms.txt and sitemap.xml.'
+descriptionDe = 'Ressourcen im Wurzelverzeichnis des Deployments für Crawler, Agenten und Kataloge: API-Katalog, robots.txt, llms.txt und sitemap.xml.'
 
 dependencies {
     provided 'de.interactive_instruments:xtraplatform-blobs'
@@ -11,6 +11,8 @@ dependencies {
     provided 'de.interactive_instruments:xtraplatform-web'
     provided 'de.interactive_instruments:ogcapi-foundation'
     provided 'de.interactive_instruments:ogcapi-common'
+    provided 'de.interactive_instruments:ogcapi-collections'
+    provided 'de.interactive_instruments:ogcapi-html'
     provided 'de.interactive_instruments:ogcapi-features-search'
     provided 'de.interactive_instruments:ogcapi-processes'
 }

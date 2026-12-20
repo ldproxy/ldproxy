@@ -16,8 +16,9 @@ import java.util.List;
 
 /**
  * Links of an API that the resources at the root of the deployment list in addition to the API
- * definitions, i.e. the API catalog ({@code /.well-known/api-catalog}) and {@code llms.txt}. Only
- * the extensions enabled for the API are asked.
+ * definitions, i.e. the API catalog ({@code /.well-known/api-catalog}) and {@code llms.txt}, and
+ * the HTML pages of the API in {@code sitemap.xml}. Only the extensions enabled for the API are
+ * asked.
  */
 @AutoMultiBind
 public interface DiscoveryLinkExtension extends ApiExtension {
@@ -28,4 +29,13 @@ public interface DiscoveryLinkExtension extends ApiExtension {
    * @return the links, each with a relation type, a media type and a title
    */
   List<Link> getDiscoveryLinks(OgcApiDataV2 apiData, URI landingPageUri);
+
+  /**
+   * @param apiData the API
+   * @return the paths of HTML pages that search engines may index, relative to the landing page and
+   *     without a leading slash, e.g. {@code search}; none by default
+   */
+  default List<String> getSitemapPaths(OgcApiDataV2 apiData) {
+    return List.of();
+  }
 }
