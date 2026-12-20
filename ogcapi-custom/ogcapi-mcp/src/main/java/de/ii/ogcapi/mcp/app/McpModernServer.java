@@ -45,6 +45,10 @@ import java.util.Objects;
  */
 final class McpModernServer {
 
+  // the protocol versions of this era that the server supports, also listed in the server card
+  static final List<String> SUPPORTED_VERSIONS =
+      List.of(io.modelcontextprotocol.modern.McpSchema.LATEST_PROTOCOL_VERSION);
+
   // a tool never asks the client for further input, so there is no state of a call that the client
   // returns; the default codec of the SDK would generate a key and log a warning for every server
   private static final RequestStateCodec NO_REQUEST_STATE =
@@ -112,6 +116,7 @@ final class McpModernServer {
                     .websiteUrl(serverInfo.websiteUrl())
                     .build())
             .instructions(instructions)
+            .supportedVersions(SUPPORTED_VERSIONS)
             .jsonMapper(jsonMapper)
             .requestStateCodec(NO_REQUEST_STATE)
             // the tools change when the API or its stored queries change, a client does not

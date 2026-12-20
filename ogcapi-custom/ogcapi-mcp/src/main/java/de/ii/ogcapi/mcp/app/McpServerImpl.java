@@ -255,19 +255,25 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         AvailableTool tool, Map<String, Object> arguments, McpTransportContext context);
   }
 
-  // the protocol versions are a property of the transport, not of an API, so a transport that
-  // serves no requests answers without building the tools of an API
+  // the protocol versions are a property of the transports, not of an API, so a transport that
+  // serves no requests answers without building the tools of an API; the versions of the modern
+  // era follow those of the legacy era
   @Override
   public List<String> getProtocolVersions() {
     return protocolVersions(objectMapper);
   }
 
   static List<String> protocolVersions(ObjectMapper objectMapper) {
-    return HttpServletStatelessServerTransport.builder()
-        .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
-        .messageEndpoint("/mcp")
-        .build()
-        .protocolVersions();
+    return Stream.concat(
+            HttpServletStatelessServerTransport.builder()
+                .jsonMapper(new JacksonMcpJsonMapper(objectMapper))
+                .messageEndpoint("/mcp")
+                .build()
+                .protocolVersions()
+                .stream(),
+            McpModernServer.SUPPORTED_VERSIONS.stream())
+        .distinct()
+        .toList();
   }
 
   // the transport writes an error of a request as an McpError, which is an exception; without a
@@ -445,12 +451,13 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   }
 
   // the server is the API, not the software: a client sees which API it is connected to and which
-  // version of it, the version is the one in the OpenAPI definition, with the same default
+  // version of it, the version is the one in the OpenAPI definition, with the same default; name
+  // and version are those of the server card, which a client compares with them
   static Implementation serverInfo(OgcApiDataV2 apiData, URI landingPage) {
     return new Implementation(
-        apiData.getId(),
+        McpServerCard.getName(apiData, landingPage),
         apiData.getLabel(),
-        apiVersion(apiData).orElse("1.0.0"),
+        McpServerCard.getVersion(apiData),
         null,
         null,
         landingPage.toString());

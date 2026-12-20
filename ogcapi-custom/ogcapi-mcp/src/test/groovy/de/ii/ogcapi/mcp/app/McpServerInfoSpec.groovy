@@ -33,7 +33,8 @@ class McpServerInfoSpec extends Specification {
         def info = McpServerImpl.serverInfo(api('1.4.0'), LANDING_PAGE)
 
         then:
-        info.name() == 'countries'
+        info.name() == 'com.example/countries'
+        info.name() == McpServerCard.getName(api('1.4.0'), LANDING_PAGE)
         info.title() == 'Countries'
         info.version() == '1.4.0'
         info.websiteUrl() == 'https://example.com/countries'

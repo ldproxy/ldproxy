@@ -97,6 +97,6 @@ class McpServerCardSpec extends Specification {
 
     def 'the server card lists the protocol versions of the transport'() {
         expect:
-        McpServerImpl.protocolVersions(new ObjectMapper()) == ['2025-03-26', '2025-06-18', '2025-11-25']
+        McpServerImpl.protocolVersions(new ObjectMapper()) == ['2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28']
     }
 }
