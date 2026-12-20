@@ -94,7 +94,7 @@ public class EndpointStoredQueriesManager extends EndpointRequiresFeatures
   @Override
   public List<String> getConformanceClassUris(OgcApiDataV2 apiData) {
     return ImmutableList.of(
-        "http://www.opengis.net/spec/ogcapi-features-n/0.0/conf/manage-stored-queries");
+        "http://www.opengis.net/spec/ogcapi-features-10/0.0/conf/manage-stored-query");
   }
 
   @Override

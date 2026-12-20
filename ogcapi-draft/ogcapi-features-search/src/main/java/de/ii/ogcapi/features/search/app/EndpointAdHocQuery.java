@@ -365,7 +365,8 @@ public class EndpointAdHocQuery extends EndpointRequiresFeatures
   @Override
   public List<String> getConformanceClassUris(OgcApiDataV2 apiData) {
     return ImmutableList.of(
-        "http://www.opengis.net/spec/ogcapi-features-n/0.0/conf/ad-hoc-queries");
+        "http://www.opengis.net/spec/ogcapi-features-10/0.0/conf/adhoc-query",
+        "http://www.opengis.net/spec/ogcapi-features-10/0.0/conf/query-expression-json");
   }
 
   @Override
