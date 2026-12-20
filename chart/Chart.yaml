@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ldproxy-chart
+description: ldproxy makes geospatial data findable, accessible, interoperable, and reusable via modern web APIs.
+type: application
+version: 0.0.0-next
+appVersion: "next"

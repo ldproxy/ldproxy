@@ -1,0 +1,556 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ldproxy chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "optionalBoolean": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "object": {
+      "type": "object"
+    },
+    "list": {
+      "type": "array"
+    }
+  },
+  "properties": {
+    "global": {
+      "description": "Global values passed down by a parent chart.",
+      "type": "object"
+    },
+    "enabled": {
+      "description": "Condition used by a parent chart to enable this chart as a dependency.",
+      "type": "boolean"
+    },
+    "cfg": {
+      "description": "Settings substituted into cfg.base.yml via environment variables. Empty values are not set, so the application default applies.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "externalUrl": {
+          "description": "The URL under which ldproxy is reachable from outside (EXTERNAL_URL).",
+          "type": "string"
+        },
+        "source": {
+          "description": "Additional store source, passed through as STORE_SOURCE_1. Type OCI mounts the image given in src at /cfg and passes it on as type FS.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "FS",
+                "FS_DEFAULT",
+                "HTTP",
+                "GITHUB",
+                "GITEA",
+                "GITLAB",
+                "S3",
+                "EMPTY",
+                "OCI"
+              ]
+            },
+            "src": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "NONE",
+                "CFG",
+                "ENTITIES",
+                "DEFAULTS",
+                "INSTANCES_OLD",
+                "INSTANCES",
+                "OVERRIDES",
+                "VALUES",
+                "RESOURCES",
+                "MULTI"
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "RO",
+                "RW"
+              ]
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "include": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "archiveRoot": {
+              "type": "string"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "pullPolicy": {
+              "description": "Pull policy of the image volume, only for type OCI.",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "type": {
+                "const": "OCI"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "src"
+            ]
+          }
+        },
+        "modules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "startup": {
+              "type": "string",
+              "enum": [
+                "",
+                "ASYNC",
+                "SYNC"
+              ]
+            },
+            "minMaturity": {
+              "type": "string",
+              "enum": [
+                "",
+                "PROPOSAL",
+                "CANDIDATE",
+                "MATURE"
+              ]
+            },
+            "minMaintenance": {
+              "type": "string",
+              "enum": [
+                "",
+                "NONE",
+                "LOW",
+                "FULL"
+              ]
+            }
+          }
+        },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "queue": {
+              "type": "string",
+              "enum": [
+                "",
+                "LOCAL",
+                "REDIS"
+              ]
+            },
+            "maxConcurrent": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "redis": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "nodes": {
+              "description": "Redis or Valkey nodes in the format host:port.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "auditLog": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "$ref": "#/definitions/optionalBoolean"
+            }
+          }
+        },
+        "logging": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "",
+                "OFF",
+                "ERROR",
+                "WARN",
+                "INFO",
+                "DEBUG",
+                "TRACE",
+                "ALL"
+              ]
+            },
+            "apiRequests": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "apiRequestUsers": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "apiRequestHeaders": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "apiRequestBodies": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "sqlQueries": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "sqlResults": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "s3": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "configDumps": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "stackTraces": {
+              "$ref": "#/definitions/optionalBoolean"
+            },
+            "wiring": {
+              "$ref": "#/definitions/optionalBoolean"
+            }
+          }
+        }
+      }
+    },
+    "javaOpts": {
+      "type": "string"
+    },
+    "dataVolume": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sizeLimit": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        }
+      }
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "tag": {
+          "type": "string"
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "$ref": "#/definitions/list"
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "namespaceOverride": {
+      "type": "string"
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "automount": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podAnnotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podLabels": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podSecurityContext": {
+      "$ref": "#/definitions/object"
+    },
+    "securityContext": {
+      "$ref": "#/definitions/object"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "opsPort": {
+          "type": "integer"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        }
+      }
+    },
+    "httproute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "gateway": {
+          "type": "string"
+        },
+        "gatewayNs": {
+          "type": "string"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "additionalLabels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pathOps": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "properties": {
+          "gateway": {
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "additionalLabels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "host",
+              "paths"
+            ],
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "pathType"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "pathType": {
+                      "type": "string",
+                      "enum": [
+                        "Exact",
+                        "Prefix",
+                        "ImplementationSpecific"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "$ref": "#/definitions/list"
+        }
+      },
+      "if": {
+        "properties": {
+          "enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hosts": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "resources": {
+      "$ref": "#/definitions/object"
+    },
+    "startupProbe": {
+      "$ref": "#/definitions/object"
+    },
+    "livenessProbe": {
+      "$ref": "#/definitions/object"
+    },
+    "readinessProbe": {
+      "$ref": "#/definitions/object"
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer"
+        },
+        "targetMemoryUtilizationPercentage": {
+          "type": "integer"
+        }
+      }
+    },
+    "extraEnv": {
+      "description": "Additional environment variables keyed by name. A map value is used as is, e.g. for valueFrom; null removes a variable set by another values file.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "object",
+          "null"
+        ]
+      }
+    },
+    "extraVolumes": {
+      "$ref": "#/definitions/list"
+    },
+    "extraVolumeMounts": {
+      "$ref": "#/definitions/list"
+    },
+    "extraInitContainers": {
+      "$ref": "#/definitions/list"
+    },
+    "nodeSelector": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "tolerations": {
+      "$ref": "#/definitions/list"
+    },
+    "affinity": {
+      "$ref": "#/definitions/object"
+    }
+  }
+}

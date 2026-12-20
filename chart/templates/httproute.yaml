@@ -1,0 +1,59 @@
+{{- if .Values.httproute.enabled -}}
+{{- $fullName := include "ldproxy.fullname" . -}}
+{{- $ns := include "ldproxy.namespace" . -}}
+{{- $svcPort := .Values.service.port -}}
+{{- $opsPort := .Values.service.opsPort -}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ldproxy.labels" . | nindent 4 }}
+    {{- with .Values.httproute.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .Values.httproute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    - name: {{ required "httproute.gateway is required" .Values.httproute.gateway }}
+      namespace: {{ .Values.httproute.gatewayNs | default $ns }}
+  {{- if .Values.httproute.hostname }}
+  hostnames:
+    - {{ .Values.httproute.hostname | quote }}
+  {{- end }}
+  rules:
+    {{- with .Values.httproute.pathOps }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ . }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ $fullName }}
+          namespace: {{ $ns }}
+          port: {{ $opsPort }}
+    {{- end }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ .Values.httproute.path }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: {{ $fullName }}
+          namespace: {{ $ns }}
+          port: {{ $svcPort }}
+{{- end }}

@@ -1,0 +1,190 @@
+# Default values for ldproxy.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# Settings substituted into cfg.base.yml via environment variables.
+# Empty values are not set, so the application default (in comments) applies.
+cfg:
+  externalUrl: ""
+  # Additional store source, passed through as is (see StoreSource docs), e.g.
+  #   type: S3
+  #   src: https://minio.example.org/bucket
+  #   content: ALL
+  # Type OCI mounts the image given in src at /cfg and passes it on as type FS with src /cfg.
+  # All other properties are passed through, pullPolicy applies to the image volume only.
+  #   type: OCI
+  #   src: oci.example.org/configs/my-cfg:1.0.0
+  #   pullPolicy: IfNotPresent
+  source: {}
+  modules:
+    startup: ""         # ASYNC
+    minMaturity: ""     # CANDIDATE
+    minMaintenance: ""  # LOW
+  jobs:
+    queue: ""           # LOCAL
+    maxConcurrent: ~    # 1
+  redis:
+    nodes: []
+  auditLog:
+    enabled: ~          # false
+  logging:
+    level: ""           # INFO
+    apiRequests: ~      # false
+    apiRequestUsers: ~  # false
+    apiRequestHeaders: ~ # false
+    apiRequestBodies: ~ # false
+    sqlQueries: ~       # false
+    sqlResults: ~       # false
+    s3: ~               # false
+    configDumps: ~      # false
+    stackTraces: ~      # false
+    wiring: ~           # false
+
+javaOpts: "-XX:InitialHeapSize=256m -XX:MaxRAMPercentage=75.0"
+
+dataVolume:
+  sizeLimit: 1Gi
+
+replicaCount: 1
+
+image:
+  repository: iide/ldproxy
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+namespaceOverride: ""
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: false
+  # Automatically mount a ServiceAccount's API credentials?
+  automount: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+annotations: {}
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: {}
+  # fsGroup: 2000
+
+securityContext: {}
+  # capabilities:
+  #   drop:
+  #   - ALL
+  # readOnlyRootFilesystem: true
+  # runAsNonRoot: true
+  # runAsUser: 1000
+
+service:
+  type: ClusterIP
+  port: 7080
+  opsPort: 7081
+  annotations: {}
+
+httproute:
+  enabled: false
+  gateway: ""
+  gatewayNs: ""
+  hostname: ""
+  annotations: {}
+  additionalLabels: {}
+  path: /
+  # Exposes the ops port (health, metrics) under this prefix; leave empty to keep it internal.
+  pathOps: ""
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # kubernetes.io/tls-acme: "true"
+  additionalLabels: {}
+  hosts: []
+#    - host: mbair.local
+#      paths:
+#        - path: /
+#          pathType: Prefix
+  tls: []
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+resources: {}
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  # limits:
+  #   cpu: 100m
+  #   memory: 128Mi
+  # requests:
+  #   cpu: 100m
+  #   memory: 128Mi
+
+# Holds off liveness checks until the first successful ping, allowing up to 5 minutes to start.
+startupProbe:
+  httpGet:
+    path: /api/ping
+    port: ops
+  periodSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /api/ping
+    port: ops
+# Ready only once all components report healthy. Ping answers long before the APIs are loaded.
+# successThreshold bridges short phases during startup where health is 200 before all services are registered.
+readinessProbe:
+  httpGet:
+    path: /api/health?httpStatusIndicator=true
+    port: ops
+  periodSeconds: 5
+  successThreshold: 3
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+# Additional environment variables, keyed by name. Maps merge across values files,
+# so each layer can add or override single variables, or remove one by setting it to null.
+# A map value is used as is, e.g. for valueFrom.
+extraEnv: {}
+#  CFG_DIR: /cfg/
+#  DB_HOST:
+#    valueFrom:
+#      secretKeyRef:
+#        name: db-app
+#        key: host
+
+# Additional volumes on the output Deployment definition.
+extraVolumes: []
+# - name: foo
+#   secret:
+#     secretName: mysecret
+#     optional: false
+
+# Additional volumeMounts on the output Deployment definition.
+extraVolumeMounts: []
+# - name: foo
+#   mountPath: "/etc/foo"
+#   readOnly: true
+
+extraInitContainers: []
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
