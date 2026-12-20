@@ -13,6 +13,7 @@ import de.ii.ogcapi.html.domain.ImmutableHtmlConfiguration
 import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration
 import de.ii.ogcapi.features.search.domain.ImmutableSearchConfiguration
 import de.ii.ogcapi.discovery.domain.DiscoveryLinkExtension
+import de.ii.ogcapi.discovery.domain.AiCatalogEntry
 import de.ii.ogcapi.discovery.domain.ImmutableAiCatalogEntry
 import de.ii.ogcapi.foundation.domain.MarkdownSupport
 import de.ii.ogcapi.foundation.domain.ConformanceClass
@@ -153,6 +154,50 @@ class DiscoverySpec extends Specification {
                 entries    : [[identifier: 'urn:air:example.com:mcp:a', displayName: 'A', type: 'application/mcp-server-card+json', url: "${ROOT}/a/mcp/server-card".toString()]]]
     }
 
+    static OgcApiDataV2 withSkill(OgcApiDataV2 api, String skill) {
+        def entry = new ImmutableAiCatalogEntry.Builder()
+                .identifier("urn:air:example.com:${skill}:skill".toString())
+                .displayName(skill)
+                .type('application/agent-skills+md')
+                .url(URI.create("https://example.com/skills/${skill}/SKILL.md"))
+                .build()
+        return new ImmutableOgcApiDataV2.Builder()
+                .from(api)
+                .extensions([new ImmutableDiscoveryConfiguration.Builder().enabled(true).addAiCatalogEntries(entry).build()])
+                .build()
+    }
+
+    def 'AI catalog lists the configured entries after the server cards, each once'() {
+        given:
+        def apis = [withSkill(api('b', 'B'), 'weather'), withSkill(api('a', 'A'), 'weather'), withSkill(api('c', 'C'), 'roads')]
+
+        when:
+        def catalog = AiCatalogJson.getCatalog(AiCatalogJson.getEntries(registryWithOpenApi(), apis, new URICustomizer(ROOT)))
+
+        then:
+        catalog.entries*.identifier == ['urn:air:example.com:mcp:a', 'urn:air:example.com:weather:skill', 'urn:air:example.com:roads:skill']
+        catalog.entries[1] == [identifier: 'urn:air:example.com:weather:skill', displayName: 'weather', type: 'application/agent-skills+md', url: 'https://example.com/skills/weather/SKILL.md']
+    }
+
+    def 'configured AI catalog entries are read from the configuration and merged'() {
+        given:
+        def mapper = new com.fasterxml.jackson.databind.ObjectMapper().registerModule(new com.fasterxml.jackson.datatype.jdk8.Jdk8Module())
+        def weather = mapper.readValue('''{"identifier": "urn:air:example.com:weather:skill", "displayName": "Weather", "type": "application/agent-skills+md", "url": "https://example.com/skills/weather/SKILL.md"}''', AiCatalogEntry)
+        def roads = mapper.readValue('''{"identifier": "urn:air:example.com:roads:skill", "type": "application/agent-skills+md", "url": "https://example.com/skills/roads/SKILL.md"}''', AiCatalogEntry)
+        def defaults = new ImmutableDiscoveryConfiguration.Builder().enabled(true).addAiCatalogEntries(weather).build()
+        def api = new ImmutableDiscoveryConfiguration.Builder().addAiCatalogEntries(roads, weather).build()
+
+        when:
+        def merged = (ImmutableDiscoveryConfiguration) api.mergeInto(defaults)
+
+        then:
+        merged.aiCatalogEntries*.identifier == ['urn:air:example.com:weather:skill', 'urn:air:example.com:roads:skill']
+        merged.enabled
+        merged.aiCatalogEntries[0].displayName == Optional.of('Weather')
+        merged.aiCatalogEntries[1].displayName == Optional.empty()
+        merged.aiCatalogEntries[1].url == URI.create('https://example.com/skills/roads/SKILL.md')
+    }
+
     def 'there is no AI catalog without an entry or a file'() {
         given:
         def noFile = Stub(ResourceStore)
@@ -165,6 +210,7 @@ class DiscoverySpec extends Specification {
         !AiCatalogJson.hasCatalog(registry, noFile, [api('b', 'B')], new URICustomizer(ROOT))
         AiCatalogJson.hasCatalog(registry, noFile, [api('a', 'A'), api('b', 'B')], new URICustomizer(ROOT))
         AiCatalogJson.hasCatalog(registry, file, [api('b', 'B')], new URICustomizer(ROOT))
+        AiCatalogJson.hasCatalog(registry, noFile, [withSkill(api('b', 'B'), 'weather')], new URICustomizer(ROOT))
     }
 
     def 'llms.txt describes the APIs and links to their definitions'() {

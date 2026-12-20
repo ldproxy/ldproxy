@@ -26,6 +26,11 @@ import org.immutables.value.Value;
  *   robotsTxtDisallow:
  *   - /tiles
  *   robotsTxtContentSignal: 'search=yes, ai-input=yes, ai-train=no'
+ *   aiCatalogEntries:
+ *   - identifier: 'urn:air:example.com:weather:skill'
+ *     displayName: Weather
+ *     type: application/agent-skills+md
+ *     url: https://example.com/skills/weather/SKILL.md
  * ```
  * </code>
  */
@@ -75,6 +80,22 @@ public interface DiscoveryConfiguration extends ExtensionConfiguration {
   @Nullable
   String getRobotsTxtContentSignal();
 
+  /**
+   * @langEn Further entries of the AI catalog `/.well-known/ai-catalog.json`, for example agent
+   *     skills for the APIs, each with `identifier`, `displayName`, `type` and `url` (see the [AI
+   *     Catalog specification](https://github.com/Agent-Card/ai-catalog)). The catalog lists them
+   *     after the server cards of the MCP servers, an entry that several APIs configure once.
+   * @langDe Weitere Einträge des KI-Katalogs `/.well-known/ai-catalog.json`, zum Beispiel
+   *     Agent-Skills für die APIs, jeweils mit `identifier`, `displayName`, `type` und `url` (siehe
+   *     die [AI-Catalog-Spezifikation](https://github.com/Agent-Card/ai-catalog)). Der Katalog
+   *     listet sie nach den Server-Cards der MCP-Server, einen Eintrag, den mehrere APIs
+   *     konfigurieren, einmal.
+   * @default []
+   * @since v4.10
+   */
+  @JsonMerge(OptBoolean.FALSE)
+  List<AiCatalogEntry> getAiCatalogEntries();
+
   abstract class Builder extends ExtensionConfiguration.Builder {}
 
   @Override
@@ -91,6 +112,12 @@ public interface DiscoveryConfiguration extends ExtensionConfiguration {
             Stream.concat(
                     ((DiscoveryConfiguration) source).getRobotsTxtDisallow().stream(),
                     getRobotsTxtDisallow().stream())
+                .distinct()
+                .toList())
+        .aiCatalogEntries(
+            Stream.concat(
+                    ((DiscoveryConfiguration) source).getAiCatalogEntries().stream(),
+                    getAiCatalogEntries().stream())
                 .distinct()
                 .toList())
         .build();
