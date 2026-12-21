@@ -8,21 +8,28 @@
 package de.ii.ogcapi.mcp.app;
 
 import de.ii.ogcapi.collections.queryables.domain.QueryParameterTemplateQueryable;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.search.domain.QueryParameterTemplateParameter;
 import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
 import de.ii.ogcapi.foundation.domain.ApiEndpointDefinition;
+import de.ii.ogcapi.foundation.domain.ApiOperation;
 import de.ii.ogcapi.foundation.domain.EndpointExtension;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
+import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
 import de.ii.ogcapi.foundation.domain.OgcApiResource;
+import de.ii.ogcapi.foundation.domain.SchemaCopy;
 import de.ii.ogcapi.mcp.domain.ImmutableMcpTool;
 import de.ii.ogcapi.mcp.domain.McpConfiguration;
 import de.ii.ogcapi.mcp.domain.McpConfiguration.McpIncludeExclude;
 import de.ii.ogcapi.mcp.domain.McpTool;
+import de.ii.xtraplatform.features.domain.FeatureSchema;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +37,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class McpToolUtils {
 
@@ -132,7 +140,8 @@ public class McpToolUtils {
                   param -> {
                     Schema<?> schema = param.getSchema(apiData, Optional.empty());
                     if (schema != null) {
-                      inputSchema.addProperty(param.getName(), schema);
+                      inputSchema.addProperty(
+                          param.getName(), withPagingHint(param, schema, schema.getDescription()));
                     }
                   });
 
@@ -211,17 +220,18 @@ public class McpToolUtils {
               return (McpTool)
                   new ImmutableMcpTool.Builder()
                       .id(STORED_QUERY_PREFIX + queryId)
+                      .operation(operation(resourceMapByQueryId.get(queryId), "executeStoredQuery"))
                       .name("Stored Query - " + queryId)
+                      // what the tool is for first, clients may only show the beginning
                       .description(
-                          apiData
-                                  .getDescription()
-                                  .map(desc -> desc + System.lineSeparator())
-                                  .orElse("")
-                              + filteredQueries.stream()
+                          filteredQueries.stream()
                                   .filter(q -> q.getId().equals(queryId))
                                   .findFirst()
                                   .flatMap(StoredQueryExpression::getDescription)
-                                  .orElse("Tool for stored query: " + queryId))
+                                  .orElse("Tool for stored query: " + queryId)
+                              + apiDescription(apiData, mcpConfiguration)
+                                  .map(desc -> System.lineSeparator() + desc)
+                                  .orElse(""))
                       .inputSchema(inputSchema)
                       .outputSchema(outputSchema)
                       .queryParameters(parameters)
@@ -234,7 +244,23 @@ public class McpToolUtils {
       McpConfiguration mcpConfiguration,
       OgcApi api,
       ExtensionRegistry extensionRegistry,
+      FeaturesCoreProviders providers,
       List<String> allowedNames) {
+    return filterAndCreateCollections(
+        mcpConfiguration, api, extensionRegistry, providers, allowedNames, true);
+  }
+
+  /**
+   * @param withFilterOnlyQueryables whether the queryables that are only available in the argument
+   *     filter are left out of the arguments, see McpConfiguration.getFilterOnlyQueryables()
+   */
+  public static List<McpTool> filterAndCreateCollections(
+      McpConfiguration mcpConfiguration,
+      OgcApi api,
+      ExtensionRegistry extensionRegistry,
+      FeaturesCoreProviders providers,
+      List<String> allowedNames,
+      boolean withFilterOnlyQueryables) {
 
     OgcApiDataV2 apiData = api.getData();
     List<ApiEndpointDefinition> definitions =
@@ -298,16 +324,62 @@ public class McpToolUtils {
         .map(
             e -> {
               String collectionId = e.getKey();
+              List<String> filterOnly =
+                  withFilterOnlyQueryables
+                      ? apiData
+                          .getExtension(McpConfiguration.class, collectionId)
+                          .map(McpConfiguration::getFilterOnlyQueryables)
+                          .orElse(mcpConfiguration.getFilterOnlyQueryables())
+                      : List.of();
+              // the queryables that are only available in filter are not arguments in the tool
+              // definition, but still accepted in a call: clients that take the API description
+              // literally pass any queryable as an argument
               List<OgcApiQueryParameter> collectionQueryParameters =
                   queryParametersByCollection.getOrDefault(collectionId, List.of());
+              List<OgcApiQueryParameter> arguments =
+                  collectionQueryParameters.stream()
+                      .filter(
+                          param ->
+                              !(param instanceof QueryParameterTemplateQueryable)
+                                  || !filterOnly.contains(param.getName()))
+                      .toList();
+              List<String> filterOnlyOfCollection =
+                  queryParametersByCollection.getOrDefault(collectionId, List.of()).stream()
+                      .filter(param -> param instanceof QueryParameterTemplateQueryable)
+                      .map(OgcApiQueryParameter::getName)
+                      .filter(filterOnly::contains)
+                      .toList();
+              boolean geometryByDefault =
+                  apiData
+                      .getExtension(McpConfiguration.class, collectionId)
+                      .flatMap(McpConfiguration::getGeometryByDefault)
+                      .or(mcpConfiguration::getGeometryByDefault)
+                      .orElse(true);
               ObjectSchema inputSchema = new ObjectSchema();
-              for (OgcApiQueryParameter param : queryParametersByCollection.get(collectionId)) {
-                if (param.getSchema(apiData, collectionId) != null) {
-                  inputSchema.addProperty(
-                      param.getName(),
-                      param.getSchemaWithDescription(apiData, Optional.of(collectionId)));
+              for (OgcApiQueryParameter param : arguments) {
+                Schema<?> schema = param.getSchema(apiData, collectionId);
+                if (schema != null) {
+                  Schema<?> argument = argumentSchema(param, schema, filterOnlyOfCollection);
+                  if (!geometryByDefault && EXCLUDE_PROPERTIES.equals(param.getName())) {
+                    withGeometryExcluded(
+                        argument,
+                        schema,
+                        geometryProperties(
+                            providers, apiData, apiData.getCollections().get(collectionId)));
+                  }
+                  inputSchema.addProperty(param.getName(), argument);
                 }
               }
+              boolean queryables =
+                  arguments.stream()
+                      .anyMatch(param -> param instanceof QueryParameterTemplateQueryable);
+              boolean wildcards =
+                  arguments.stream()
+                      .anyMatch(
+                          param ->
+                              param instanceof QueryParameterTemplateQueryable queryable
+                                  && QueryParameterTemplateQueryable.supportsWildcard(
+                                      queryable.getType(), queryable.getValueType()));
 
               /* See the filterAndCreateStoredQueries() method for a discussion why the derivation
                  of the output schema has been commented out for now.
@@ -348,14 +420,19 @@ public class McpToolUtils {
                */
               ObjectSchema outputObjectSchema = new ObjectSchema();
 
-              // standard description
+              // standard description, what the tool is for first, clients may only show the
+              // beginning
               String description =
-                  apiData.getDescription().map(desc -> desc + System.lineSeparator()).orElse("")
-                      + apiData
+                  apiData
                           .getCollections()
                           .get(collectionId)
                           .getDescription()
                           .map(s -> s + System.lineSeparator())
+                          .orElse("")
+                      + (queryables ? QUERYABLE_HINT + System.lineSeparator() : "")
+                      + (wildcards ? WILDCARD_HINT + System.lineSeparator() : "")
+                      + apiDescription(apiData, mcpConfiguration)
+                          .map(desc -> desc + System.lineSeparator())
                           .orElse("")
                       + mcpConfiguration
                           .getAddMetadataAsText()
@@ -392,6 +469,7 @@ public class McpToolUtils {
               return (McpTool)
                   new ImmutableMcpTool.Builder()
                       .id(COLLECTION_QUERY_PREFIX + collectionId)
+                      .operation(operation(e.getValue(), "getItems"))
                       .name(
                           "Collection Query - "
                               + apiData.getCollections().get(collectionId).getLabel())
@@ -402,5 +480,178 @@ public class McpToolUtils {
                       .build();
             })
         .toList();
+  }
+
+  // the operation that a tool executes, the GET operation if the resource has several
+  static Optional<ApiOperation> operation(OgcApiResource resource, String operationId) {
+    return resource.getOperations().entrySet().stream()
+        .filter(entry -> entry.getValue().getOperationId().contains(operationId))
+        .sorted(Comparator.comparing(entry -> !"GET".equals(entry.getKey())))
+        .map(Entry::getValue)
+        .findFirst();
+  }
+
+  // the description of the API is the background of all tools and always part of the instructions
+  // of the server (see McpServerImpl); clients that pass the instructions to the model do not need
+  // it again in each tool description
+  static Optional<String> apiDescription(OgcApiDataV2 apiData, McpConfiguration mcpConfiguration) {
+    return mcpConfiguration.getApiDescriptionInTools().orElse(true)
+        ? apiData.getDescription()
+        : Optional.empty();
+  }
+
+  // the result of a tool call states the offset of the next page, if there is one (see
+  // McpServerImpl); the schema of the parameter is copied, so the API definition is not changed
+  static Schema<?> withPagingHint(
+      OgcApiQueryParameter param, Schema<?> schema, String description) {
+    if (!"offset".equals(param.getName())) {
+      return schema;
+    }
+    Schema<?> copy = SchemaCopy.shallow(schema);
+    copy.setDescription(
+        (Objects.nonNull(description) && !description.isBlank() ? description + " " : "")
+            + PAGING_HINT);
+    return copy;
+  }
+
+  static final String PAGING_HINT =
+      "If the result contains 'nextOffset', more results are available: call the tool again with"
+          + " the same arguments and this value as offset.";
+
+  // an argument named after a property has the description of the property, that it filters by
+  // the property is stated once in the tool description
+  static final String QUERYABLE_HINT =
+      "The arguments named after a property of the objects filter by the value of the property.";
+
+  static final String EXCLUDE_PROPERTIES = "exclude-properties";
+
+  // the note on wildcards is stated once in the tool description, not in every argument
+  static final String WILDCARD_HINT =
+      "In the arguments that filter by a property with a string value, the value may contain '*' as"
+          + " a wildcard for any sequence of characters; constraints of the property, for example"
+          + " 'pattern' or 'enum', are not applied to such a value.";
+
+  // shorter descriptions of the query parameters of the features than in the API definition; the
+  // tool definitions are part of the context of every request of a client
+  static final Map<String, String> ARGUMENT_DESCRIPTIONS =
+      Map.of(
+          "bbox",
+          "Only objects that intersect this box in WGS 84: min lon, min lat, max lon, max lat.",
+          "datetime",
+          "Only objects whose time intersects this date, date-time (RFC 3339), 'now' or interval"
+              + " 'start/end' ('..' for an open end).",
+          "ids",
+          "Only the objects with one of these ids.",
+          "limit",
+          "The maximum number of objects in the result.",
+          "offset",
+          "The index of the first object in the result.",
+          "sortby",
+          "The properties to sort by, each with an optional prefix '+' (ascending, the default) or"
+              + " '-' (descending).",
+          "properties",
+          "Only these properties are returned for each object; the id is always returned. Not"
+              + " together with exclude-properties.",
+          EXCLUDE_PROPERTIES,
+          "These properties, named as in properties, are not returned. Without this argument the"
+              + " default ones are left out; an empty list returns all. Not together with"
+              + " properties.",
+          "filter",
+          "CQL2 text over the queryables, for example name = 'A' AND height > 10: comparisons, LIKE,"
+              + " BETWEEN, IN, IS NULL, AND, OR, NOT, S_INTERSECTS (WGS 84), T_INTERSECTS,"
+              + " A_CONTAINS.",
+          "crs",
+          "The CRS of the coordinates in the result, default WGS 84 (CRS84); the other arguments"
+              + " stay in WGS 84.");
+
+  // the geometry properties of the features of a collection, named as in exclude-properties
+  static List<String> geometryProperties(
+      FeaturesCoreProviders providers,
+      OgcApiDataV2 apiData,
+      FeatureTypeConfigurationOgcApi collectionData) {
+    return providers
+        .getFeatureSchema(apiData, collectionData)
+        .map(
+            schema ->
+                schema.getAllNestedProperties().stream()
+                    .filter(FeatureSchema::isSpatial)
+                    .map(FeatureSchema::getFullPathAsString)
+                    .toList())
+        .orElse(List.of());
+  }
+
+  /**
+   * Adds the geometry properties to the default of the argument exclude-properties, so that a call
+   * that selects no properties returns no geometry; the call applies the default of the argument
+   * (see McpToolsCollections.withDefaultExclusions), the description states it. Only the properties
+   * that the query parameter can exclude are added.
+   *
+   * @param argument the schema of the argument
+   * @param parameterSchema the schema of the query parameter, with its default and the names of the
+   *     properties that can be excluded
+   * @param geometries the geometry properties of the collection
+   */
+  static void withGeometryExcluded(
+      Schema<?> argument, Schema<?> parameterSchema, List<String> geometries) {
+    List<String> excludable =
+        Objects.nonNull(parameterSchema.getItems())
+                && Objects.nonNull(parameterSchema.getItems().getEnum())
+            ? parameterSchema.getItems().getEnum().stream().map(String::valueOf).toList()
+            : List.of();
+    List<String> excludedGeometries = geometries.stream().filter(excludable::contains).toList();
+    if (excludedGeometries.isEmpty()) {
+      return;
+    }
+    List<String> parameterDefault =
+        parameterSchema.getDefault() instanceof List<?> list
+            ? list.stream().map(String::valueOf).toList()
+            : List.of();
+    argument.setDefault(
+        Stream.concat(parameterDefault.stream(), excludedGeometries.stream()).distinct().toList());
+    argument.setDescription(
+        argument.getDescription()
+            + " The default includes the geometry ("
+            + String.join(", ", excludedGeometries)
+            + "), which is needed only for maps and spatial calculations.");
+  }
+
+  /**
+   * The schema of an argument of a collection tool: a copy of the schema of the query parameter, so
+   * that the API definition is not changed, with the description of the argument. An argument named
+   * after a property has the description of the property. The pattern of a datetime value, the
+   * default of crs, which the description states, and the enumeration of the property names in
+   * exclude-properties, which repeats the one in properties, are left out; the values are still
+   * checked when the parameters are parsed.
+   */
+  static Schema<?> argumentSchema(
+      OgcApiQueryParameter param, Schema<?> schema, List<String> filterOnlyQueryables) {
+    Schema<?> copy = SchemaCopy.shallow(schema);
+    String description = param.getDescription();
+    if (param instanceof QueryParameterTemplateQueryable queryable) {
+      description =
+          Objects.nonNull(schema.getDescription()) && !schema.getDescription().isBlank()
+              ? schema.getDescription()
+              : queryable.getBaseDescription();
+    } else if (ARGUMENT_DESCRIPTIONS.containsKey(param.getName())) {
+      description = ARGUMENT_DESCRIPTIONS.get(param.getName());
+      if ("datetime".equals(param.getName())) {
+        copy.setPattern(null);
+      }
+      if ("crs".equals(param.getName())) {
+        copy.setDefault(null);
+        copy.setDefaultSetFlag(false);
+      }
+      if (EXCLUDE_PROPERTIES.equals(param.getName()) && Objects.nonNull(schema.getItems())) {
+        copy.setItems(new StringSchema());
+      }
+      if ("filter".equals(param.getName()) && !filterOnlyQueryables.isEmpty()) {
+        description +=
+            " Queryables that are only available here: "
+                + String.join(", ", filterOnlyQueryables)
+                + ".";
+      }
+    }
+    copy.setDescription(description);
+    return withPagingHint(param, copy, description);
   }
 }

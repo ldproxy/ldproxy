@@ -43,7 +43,7 @@ class QueryParameterTemplateQueryableSpec extends Specification {
                 .apiId("api")
                 .collectionId("collection")
                 .name("lzi.end")
-                .description("a queryable")
+                .baseDescription("a queryable")
                 .schema(schema)
                 .schemaValidator(validator)
                 .type(type)
@@ -285,7 +285,7 @@ class QueryParameterTemplateQueryableSpec extends Specification {
                 .apiId("api")
                 .collectionId("pand")
                 .name("status")
-                .description("the status")
+                .baseDescription("the status")
                 .schema(new StringSchema()._enum(["Pand in gebruik", "Verbouwing pand", "Pand gesloopt"]))
                 .schemaValidator(new SchemaValidatorImpl())
                 .type(type)
@@ -356,5 +356,21 @@ class QueryParameterTemplateQueryableSpec extends Specification {
         !list.get().contains("takes one value")
         !single.get().contains("takes one value")
         valid.isEmpty()
+    }
+
+    def 'the description has the note on wildcards only if the value may contain one'() {
+        given:
+        def parameter = queryable(type, new StringSchema(), valueType)
+
+        expect:
+        parameter.baseDescription == "a queryable"
+        parameter.description == expected
+
+        where:
+        type                        | valueType              || expected
+        SchemaBase.Type.STRING      | null                   || "a queryable " + QueryParameterTemplateQueryable.WILDCARD_NOTE
+        SchemaBase.Type.VALUE_ARRAY | SchemaBase.Type.STRING || "a queryable " + QueryParameterTemplateQueryable.WILDCARD_NOTE
+        SchemaBase.Type.INTEGER     | null                   || "a queryable"
+        SchemaBase.Type.DATETIME    | null                   || "a queryable"
     }
 }

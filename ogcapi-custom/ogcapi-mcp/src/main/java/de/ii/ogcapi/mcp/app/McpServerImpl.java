@@ -7,36 +7,25 @@
  */
 package de.ii.ogcapi.mcp.app;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.github.azahnen.dagger.annotations.AutoBind;
-import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
-import de.ii.ogcapi.features.core.domain.ImmutableQueryInputFeatures;
-import de.ii.ogcapi.features.search.domain.ImmutableQueryInputQuery;
-import de.ii.ogcapi.features.search.domain.ImmutableStoredQueryExpression;
-import de.ii.ogcapi.features.search.domain.ParameterResolver;
-import de.ii.ogcapi.features.search.domain.QueryExpression;
-import de.ii.ogcapi.features.search.domain.QueryExpressionQueryParameter;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
-import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
 import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
+import de.ii.ogcapi.foundation.domain.ApiMetadata;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
-import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
-import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
-import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
-import de.ii.ogcapi.foundation.domain.ImmutableStaticRequestContext;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
-import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
-import de.ii.ogcapi.foundation.domain.QueryParameterSet;
-import de.ii.ogcapi.foundation.domain.SchemaValidator;
 import de.ii.ogcapi.mcp.domain.ImmutableMcpSchema;
 import de.ii.ogcapi.mcp.domain.McpConfiguration;
 import de.ii.ogcapi.mcp.domain.McpSchema;
@@ -46,9 +35,10 @@ import de.ii.xtraplatform.base.domain.AppContext;
 import de.ii.xtraplatform.base.domain.AppLifeCycle;
 import de.ii.xtraplatform.base.domain.Jackson;
 import de.ii.xtraplatform.base.domain.LogContext;
+import de.ii.xtraplatform.base.domain.resiliency.VolatileUnavailableException;
 import de.ii.xtraplatform.cql.domain.Cql;
-import de.ii.xtraplatform.features.domain.FeatureProvider;
-import de.ii.xtraplatform.features.domain.FeatureQuery;
+import de.ii.xtraplatform.web.domain.URICustomizer;
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
@@ -59,6 +49,8 @@ import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.Implementation;
+import io.modelcontextprotocol.spec.McpSchema.ResourceLink;
 import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
@@ -68,22 +60,20 @@ import io.swagger.v3.oas.models.media.Schema;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import jakarta.servlet.http.HttpServlet;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.StreamingOutput;
-import java.io.ByteArrayOutputStream;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response.Status.Family;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -94,35 +84,16 @@ import org.slf4j.LoggerFactory;
 public class McpServerImpl implements McpServer, AppLifeCycle {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(McpServerImpl.class);
-  private static final String STORED_QUERY_PREFIX = "query_";
-  private static final String COLLECTION_QUERY_PREFIX = "collection_";
+  private static final Set<String> KEPT_RELS = Set.of("self", "next", "prev");
+  private static final String HTML = "text/html";
 
   private final Map<String, McpSchema> schemas = new ConcurrentHashMap<>();
-  private final AppContext appContext;
-  private final ExtensionRegistry extensionRegistry;
-  private final StoredQueryRepository storedQueryRepository;
   private final ObjectMapper objectMapper;
+  private final ObjectMapper mcpObjectMapper;
   private final Map<String, HttpServletStatelessServerTransport> servers =
       new ConcurrentHashMap<>();
-  private final FeaturesCoreProviders providers;
-  private final FeaturesQuery ogcApiFeaturesQuery;
-  private final FeaturesCoreQueriesHandler featuresCoreQueriesHandler;
-  private final SearchQueriesHandler searchQueriesHandler;
-  private final Cql cql;
-
-  // Utility method to parse parameter values
-  private Object parseParameterValue(Schema<?> schema, Object value) {
-    if (schema != null && "array".equals(schema.getType())) {
-      if (value instanceof List<?> list) {
-        return list.stream().map(Object::toString).collect(Collectors.joining(","));
-      }
-      if (value instanceof String str) {
-        String cleaned = str.replaceAll("^\\[|\\]$", "");
-        return cleaned;
-      }
-    }
-    return value != null ? value.toString() : null;
-  }
+  // the order of the sources is the order of the tools
+  private final List<McpToolSource> toolSources;
 
   @Inject
   public McpServerImpl(
@@ -135,27 +106,51 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
       FeaturesCoreQueriesHandler featuresCoreQueriesHandler,
       SearchQueriesHandler searchQueriesHandler,
       Cql cql) {
-    this.appContext = appContext;
-    this.extensionRegistry = extensionRegistry;
-    this.storedQueryRepository = storedQueryRepository;
     this.objectMapper = jackson.getDefaultObjectMapper();
-    this.providers = providers;
-    this.ogcApiFeaturesQuery = ogcApiFeaturesQuery;
-    this.featuresCoreQueriesHandler = featuresCoreQueriesHandler;
-    this.searchQueriesHandler = searchQueriesHandler;
-    this.cql = cql;
+    this.mcpObjectMapper = mcpObjectMapper(objectMapper);
+    this.toolSources =
+        List.of(
+            new McpToolsCollections(
+                appContext,
+                extensionRegistry,
+                providers,
+                ogcApiFeaturesQuery,
+                featuresCoreQueriesHandler,
+                mcpObjectMapper),
+            new McpToolsStoredQueries(
+                appContext,
+                extensionRegistry,
+                storedQueryRepository,
+                providers,
+                searchQueriesHandler,
+                cql,
+                mcpObjectMapper));
   }
 
   @Override
   public HttpServlet getServlet(OgcApi api) {
+    String cacheKey = getCacheKey(api);
+    HttpServletStatelessServerTransport current = servers.get(cacheKey);
+    if (Objects.nonNull(current)) {
+      return current;
+    }
+    removeOutdated(servers, api.getId(), cacheKey, HttpServletStatelessServerTransport::close);
+
     return servers.computeIfAbsent(
-        api.getData().getStableHash(),
+        cacheKey,
         key -> {
-          McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(withMcpErrorSerializer(objectMapper));
+          McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(mcpObjectMapper);
           HttpServletStatelessServerTransport transport =
               HttpServletStatelessServerTransport.builder()
                   .jsonMapper(jsonMapper)
                   .messageEndpoint("/mcp")
+                  .contextExtractor(
+                      request ->
+                          request.getAttribute(McpServer.REQUEST_CONTEXT)
+                                  instanceof ApiRequestContext requestContext
+                              ? McpTransportContext.create(
+                                  Map.of(McpServer.REQUEST_CONTEXT, requestContext))
+                              : McpTransportContext.EMPTY)
                   .build();
           try {
             McpStatelessSyncServer server = createServer(api, transport, jsonMapper);
@@ -169,6 +164,16 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
 
   // the transport writes an error of a request as an McpError, which is an exception; without a
   // serializer, the response would contain the stack trace, so only the JSON-RPC error is written
+  // the mapper for the messages and tool results: the null values in a tool result are kept, for
+  // example the geometry of a feature without geometry, which GeoJSON requires; the messages of the
+  // SDK set their own inclusion; without indentation, as a tool result is sent twice (as text and
+  // as structured content) and indentation would make large results about a third larger
+  static ObjectMapper mcpObjectMapper(ObjectMapper objectMapper) {
+    return withMcpErrorSerializer(objectMapper)
+        .disable(SerializationFeature.INDENT_OUTPUT)
+        .setDefaultPropertyInclusion(JsonInclude.Value.construct(Include.ALWAYS, Include.ALWAYS));
+  }
+
   static ObjectMapper withMcpErrorSerializer(ObjectMapper objectMapper) {
     return objectMapper
         .copy()
@@ -212,10 +217,17 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
               .findFirst();
       if (schemaError.isPresent()) {
         LOGGER.warn(
-            "MCP tool '{}' of API '{}' is not available, its schema is not a valid JSON Schema 2020-12 document: {}",
+            "MCP tool '{}' of API '{}' is not available, its schema is not a valid JSON Schema"
+                + " 2020-12 document: {}",
             tool.getId(),
             api.getId(),
             schemaError.get());
+        continue;
+      }
+
+      Optional<McpToolSource> source = toolSource(tool);
+      if (source.isEmpty()) {
+        LOGGER.warn("MCP tool '{}' of API '{}' has no source", tool.getId(), api.getId());
         continue;
       }
 
@@ -229,51 +241,33 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                   .build(),
               (context, request) -> {
                 try {
-                  if (tool.getId().startsWith(STORED_QUERY_PREFIX)) {
-                    String queryId = tool.getId().substring(STORED_QUERY_PREFIX.length());
-
-                    String result =
-                        handleStoredQuery(
-                            api, queryId, request.arguments(), tool.getQueryParameters());
-                    Map<String, Object> resultAsMap = objectMapper.readValue(result, Map.class);
-                    return CallToolResult.builder()
-                        .addTextContent(result)
-                        .isError(false)
-                        .structuredContent(resultAsMap)
-                        .build();
-
-                  } else if (tool.getId().startsWith(COLLECTION_QUERY_PREFIX)) {
-                    String collectionId = tool.getId().substring(COLLECTION_QUERY_PREFIX.length());
-                    String result =
-                        handleCollectionQuery(
-                            api, collectionId, request.arguments(), tool.getQueryParameters());
-
-                    Map<String, Object> resultAsMap = objectMapper.readValue(result, Map.class);
-                    return CallToolResult.builder()
-                        .addTextContent(result)
-                        .isError(false)
-                        .structuredContent(resultAsMap)
-                        .build();
-                  }
+                  Map<String, Object> result =
+                      source
+                          .get()
+                          .call(
+                              api,
+                              tool,
+                              Objects.requireNonNullElse(request.arguments(), Map.of()),
+                              mcpRequest(context));
+                  CallToolResult.Builder toolResult =
+                      CallToolResult.builder()
+                          .addTextContent(mcpObjectMapper.writeValueAsString(result))
+                          .isError(false)
+                          .structuredContent(result);
+                  resourceLink(tool, result).ifPresent(toolResult::addContent);
+                  return toolResult.build();
                 } catch (Throwable e) {
-                  LogContext.errorAsDebug(LOGGER, e, "Error executing MCP tool '{}'", tool.getId());
-
                   return CallToolResult.builder()
-                      .addTextContent(
-                          "Error executing tool '" + tool.getId() + "': " + e.getMessage())
+                      .addTextContent(toolError(tool.getId(), e))
                       .isError(true)
                       .build();
                 }
-
-                return CallToolResult.builder()
-                    .addTextContent("Unknown tool id: " + tool.getId())
-                    .isError(true)
-                    .build();
               }));
     }
 
     return io.modelcontextprotocol.server.McpServer.sync(transport)
-        .serverInfo(appContext.getName(), appContext.getVersion())
+        .serverInfo(serverInfo(api.getData(), api.getUri()))
+        .instructions(instructions(api.getData()))
         .capabilities(ServerCapabilities.builder().tools(true).build())
         .jsonMapper(jsonMapper)
         .jsonSchemaValidator(jsonSchemaValidator)
@@ -284,216 +278,186 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
         .build();
   }
 
+  private Optional<McpToolSource> toolSource(McpTool tool) {
+    return toolSources.stream()
+        .filter(source -> tool.getId().startsWith(source.getPrefix()))
+        .findFirst();
+  }
+
+  // the server is the API, not the software: a client sees which API it is connected to and which
+  // version of it, the version is the one in the OpenAPI definition, with the same default
+  static Implementation serverInfo(OgcApiDataV2 apiData, URI landingPage) {
+    return new Implementation(
+        apiData.getId(),
+        apiData.getLabel(),
+        apiVersion(apiData).orElse("1.0.0"),
+        null,
+        null,
+        landingPage.toString());
+  }
+
+  // the background shared by all tools, the tool descriptions start with what the tool is for; the
+  // server information does not reach the model, so a configured version is also stated here
+  static String instructions(OgcApiDataV2 apiData) {
+    String instructions =
+        apiData
+            .getDescription()
+            .map(description -> apiData.getLabel() + ": " + description)
+            .orElse(apiData.getLabel());
+
+    return apiVersion(apiData)
+        .map(version -> instructions + "\n\nVersion of the API: " + version)
+        .orElse(instructions);
+  }
+
+  private static Optional<String> apiVersion(OgcApiDataV2 apiData) {
+    return apiData.getMetadata().flatMap(ApiMetadata::getVersion);
+  }
+
   @SuppressWarnings("unchecked")
   private Map<String, Object> toMap(Schema<?> schema) throws IOException {
-    return objectMapper.readValue(Json.pretty(schema), Map.class);
+    return McpSchemaVersions.toJsonSchema2020(
+        objectMapper.readValue(Json.pretty(schema), Map.class));
   }
 
-  private String handleCollectionQuery(
-      OgcApi api,
-      String collectionId,
-      Map<String, Object> parameters,
-      List<OgcApiQueryParameter> queryParameters) {
-    OgcApiDataV2 apiData = api.getData();
+  private static Optional<ApiRequestContext> mcpRequest(McpTransportContext context) {
+    return context.get(McpServer.REQUEST_CONTEXT) instanceof ApiRequestContext requestContext
+        ? Optional.of(requestContext)
+        : Optional.empty();
+  }
 
-    Map<String, String> stringParams =
-        parameters.entrySet().stream()
-            .filter(e -> Objects.nonNull(e.getValue()))
-            .collect(
-                Collectors.toMap(
-                    Entry::getKey,
-                    e -> {
-                      OgcApiQueryParameter param =
-                          queryParameters.stream()
-                              .filter(p -> p.getName().equals(e.getKey()))
-                              .findFirst()
-                              .orElse(null);
-                      Schema<?> schema =
-                          param != null ? param.getSchema(api.getData(), collectionId) : null;
-                      Object parsed = parseParameterValue(schema, e.getValue());
-                      return parsed != null ? parsed.toString() : null;
-                    }));
-
-    QueryParameterSet parameterSet = QueryParameterSet.of(queryParameters, stringParams);
-
-    FeatureTypeConfigurationOgcApi collectionData = apiData.getCollections().get(collectionId);
-    parameterSet = parameterSet.evaluate(api, Optional.of(collectionData));
-
-    FeatureProvider featureProvider = providers.getFeatureProviderOrThrow(apiData, collectionData);
-
-    FeaturesCoreConfiguration coreConfiguration =
-        collectionData
-            .getExtension(FeaturesCoreConfiguration.class)
-            .filter(ExtensionConfiguration::isEnabled)
-            .filter(
-                cfg ->
-                    cfg.getItemType().orElse(FeaturesCoreConfiguration.ItemType.feature)
-                        != FeaturesCoreConfiguration.ItemType.unknown)
-            .orElseThrow(
-                () ->
-                    new NotFoundException(
-                        String.format(
-                            "Features are not supported in collection '%s'.", collectionId)));
-
-    int defaultPageSize = coreConfiguration.getDefaultPageSize();
-
-    FeatureQuery query =
-        ogcApiFeaturesQuery.requestToFeatureQuery(
-            apiData,
-            collectionData,
-            coreConfiguration.getDefaultEpsgCrs(),
-            coreConfiguration.getCoordinatePrecision(),
-            defaultPageSize,
-            parameterSet,
-            false);
-
-    FeaturesCoreQueriesHandler.QueryInputFeatures queryInput =
-        new ImmutableQueryInputFeatures.Builder()
-            .collectionId(collectionId)
-            .query(query)
-            .featureProvider(featureProvider)
-            .defaultCrs(coreConfiguration.getDefaultEpsgCrs())
-            .defaultPageSize(Optional.of(defaultPageSize))
-            .includeBodyLinks(false)
-            .sendResponseAsStream(false)
-            .build();
-
-    URI uri = URI.create("/collections/" + collectionId + "/items");
-
-    ApiRequestContext requestContext =
-        new ImmutableStaticRequestContext.Builder()
-            .webContext(appContext)
-            .api(api)
-            .requestUri(uri)
-            .mediaType(
-                new ImmutableApiMediaType.Builder()
-                    .type(new MediaType("application", "geo+json"))
-                    .label("GeoJSON")
-                    .parameter("json")
-                    .build())
-            .alternateMediaTypes(Set.of())
-            .queryParameterSet(parameterSet)
-            .build();
-
-    try (Response response =
-        featuresCoreQueriesHandler.handle(
-            FeaturesCoreQueriesHandler.Query.FEATURES, queryInput, requestContext)) {
-
-      Object entity = response.getEntity();
-      String result = entity instanceof byte[] ? new String((byte[]) entity) : "";
-
-      return result;
+  // like the API, the message of an invalid argument includes the reason, which is often in the
+  // cause, for example the error of the CQL2 parser for an invalid filter
+  private static String argumentErrorMessage(Throwable error) {
+    String message = error.getMessage();
+    Throwable cause = error.getCause();
+    if (error instanceof IllegalArgumentException
+        && Objects.nonNull(cause)
+        && cause != error
+        && Objects.nonNull(cause.getMessage())
+        && (Objects.isNull(message) || !message.contains(cause.getMessage()))) {
+      return Objects.isNull(message)
+          ? cause.getMessage()
+          : String.format("%s: %s", message, cause.getMessage());
     }
+    return message;
   }
 
-  private String handleStoredQuery(
-      OgcApi api,
-      String queryId,
-      Map<String, Object> parameters,
-      List<OgcApiQueryParameter> queryParameters)
-      throws IOException {
-
-    OgcApiDataV2 apiData = api.getData();
-
-    Map<String, String> stringParams =
-        parameters.entrySet().stream()
-            .filter(e -> Objects.nonNull(e.getValue()))
-            .collect(
-                Collectors.toMap(
-                    Entry::getKey,
-                    e -> {
-                      OgcApiQueryParameter param =
-                          queryParameters.stream()
-                              .filter(p -> p.getName().equals(e.getKey()))
-                              .findFirst()
-                              .orElse(null);
-                      Schema<?> schema =
-                          param != null ? param.getSchema(api.getData(), Optional.empty()) : null;
-                      Object parsed = parseParameterValue(schema, e.getValue());
-                      return parsed != null ? parsed.toString() : null;
-                    }));
-
-    QueryParameterSet queryParameterSet = QueryParameterSet.of(queryParameters, stringParams);
-    queryParameterSet = queryParameterSet.evaluate(api, Optional.empty());
-
-    StoredQueryExpression storedQuery = storedQueryRepository.get(apiData, queryId);
-    ImmutableStoredQueryExpression.Builder builder =
-        new ImmutableStoredQueryExpression.Builder().from(storedQuery);
-    for (OgcApiQueryParameter parameter : queryParameterSet.getDefinitions()) {
-      if (parameter instanceof QueryExpressionQueryParameter) {
-        ((QueryExpressionQueryParameter) parameter).applyTo(builder, queryParameterSet);
+  // the error of a tool call as the model sees it: the message of an error in the arguments, so the
+  // call can be corrected; for an error of the server only that it is one, like the API does, since
+  // its message (for example of the database) does not help the client and may disclose internals
+  static String toolError(String toolId, Throwable error) {
+    String prefix = "Error executing tool '" + toolId + "': ";
+    for (Throwable e = error; Objects.nonNull(e); e = e.getCause() == e ? null : e.getCause()) {
+      if (e instanceof IllegalArgumentException
+          || e instanceof WebApplicationException webError
+              && webError.getResponse().getStatusInfo().getFamily() == Family.CLIENT_ERROR) {
+        // an error in the request, not of the server: like the API, only the message, without the
+        // stacktrace that LogContext would log regardless of the level
+        if (LOGGER.isDebugEnabled()) {
+          LOGGER.debug("Error in the call of MCP tool '{}': {}", toolId, e.getMessage());
+        }
+        return prefix + argumentErrorMessage(e);
+      }
+      if (e instanceof VolatileUnavailableException) {
+        LogContext.errorAsWarn(LOGGER, error, "Error executing MCP tool '{}'", toolId);
+        return prefix + "the data is currently not available. Please try again later.";
       }
     }
+    long id = ThreadLocalRandom.current().nextLong();
+    LogContext.error(
+        LOGGER,
+        error,
+        "Error executing MCP tool '{}', error ID {}",
+        toolId,
+        String.format("%016x", id));
+    return prefix
+        + String.format(
+            "an error of the server, not caused by the arguments of the call; it has been logged"
+                + " (error ID %016x). The data may be temporarily unavailable, trying again later"
+                + " may help.",
+            id);
+  }
 
-    storedQuery = builder.build();
+  // of the links in a response, a client of a tool needs those to other pages and those to the same
+  // result in the HTTP API: as data, for a client that downloads the result instead of reading it,
+  // and as HTML, for the person, who can open it on a map; a model cannot follow a link, so the
+  // offset of the next page is also stated as nextOffset, at the start of the result (see
+  // McpToolUtils.PAGING_HINT); the links of the features are left out
+  static Map<String, Object> forToolResult(Map<String, Object> result) {
+    List<?> keptLinks =
+        result.get("links") instanceof List<?> links
+            ? links.stream().filter(McpServerImpl::isKeptLink).toList()
+            : List.of();
+    Optional<Long> nextOffset =
+        keptLinks.stream()
+            .map(link -> (Map<?, ?>) link)
+            .filter(link -> "next".equals(link.get("rel")) && link.get("href") instanceof String)
+            .flatMap(
+                link ->
+                    new URICustomizer(URI.create((String) link.get("href")))
+                        .getQueryParams().stream()
+                            .filter(param -> "offset".equals(param.getName()))
+                            .map(param -> Long.parseLong(param.getValue())))
+            .findFirst();
 
-    FeaturesCoreConfiguration coreConfiguration =
-        apiData.getExtension(FeaturesCoreConfiguration.class).orElseThrow();
+    Map<String, Object> forTool = new LinkedHashMap<>();
+    result.forEach(
+        (key, value) -> {
+          if ("links".equals(key)) {
+            if (!keptLinks.isEmpty()) {
+              forTool.put(key, keptLinks);
+            }
+          } else if ("features".equals(key) && value instanceof List<?> features) {
+            forTool.put(key, features.stream().map(McpServerImpl::withoutLinks).toList());
+          } else {
+            forTool.put(key, value);
+          }
+          if ("type".equals(key)) {
+            nextOffset.ifPresent(offset -> forTool.put("nextOffset", offset));
+          }
+        });
+    return forTool;
+  }
 
-    SchemaValidator schemaValidator =
-        queryParameterSet.getDefinitions().stream()
-            .map(
-                param -> {
-                  try {
-                    java.lang.reflect.Field f =
-                        param.getClass().getDeclaredField("schemaValidator");
-                    f.setAccessible(true);
-                    return (SchemaValidator) f.get(param);
-                  } catch (Exception e) {
-                    return null;
-                  }
-                })
-            .filter(Objects::nonNull)
+  private static boolean isKeptLink(Object link) {
+    return link instanceof Map<?, ?> map
+        && (KEPT_RELS.contains(map.get("rel"))
+            || "alternate".equals(map.get("rel")) && HTML.equals(map.get("type")));
+  }
+
+  // the result of the call in the HTTP API as a resource the client can read or store, for example
+  // as a file, so that the data can be processed without copying it from the text content
+  static Optional<ResourceLink> resourceLink(McpTool tool, Map<String, Object> result) {
+    return result.get("links") instanceof List<?> links
+        ? links.stream()
+            .filter(link -> link instanceof Map<?, ?> map && "self".equals(map.get("rel")))
+            .map(link -> (Map<?, ?>) link)
+            .filter(link -> link.get("href") instanceof String)
             .findFirst()
-            .orElse(null);
+            .map(
+                link ->
+                    ResourceLink.builder()
+                        .name(tool.getId())
+                        .title(tool.getName())
+                        .uri((String) link.get("href"))
+                        .mimeType(link.get("type") instanceof String type ? type : null)
+                        .description(
+                            "The result of this call from the HTTP API, for example to save it as"
+                                + " a file or to show it on a map; it includes the properties that the"
+                                + " API returns by default, for example the geometry, unless the call"
+                                + " selected the properties.")
+                        .build())
+        : Optional.empty();
+  }
 
-    if (schemaValidator == null) {
-      throw new IllegalStateException("No SchemaValidator found!");
+  private static Object withoutLinks(Object feature) {
+    if (!(feature instanceof Map<?, ?> map) || !map.containsKey("links")) {
+      return feature;
     }
-
-    QueryExpression executableQuery =
-        new ParameterResolver(queryParameterSet, schemaValidator, cql).visit(storedQuery);
-
-    SearchQueriesHandler.QueryInputQuery queryInput =
-        new ImmutableQueryInputQuery.Builder()
-            .query(executableQuery)
-            .featureProvider(providers.getFeatureProviderOrThrow(apiData))
-            .defaultCrs(coreConfiguration.getDefaultEpsgCrs())
-            .minimumPageSize(Optional.ofNullable(coreConfiguration.getMinimumPageSize()))
-            .defaultPageSize(Optional.ofNullable(coreConfiguration.getDefaultPageSize()))
-            .maximumPageSize(Optional.ofNullable(coreConfiguration.getMaximumPageSize()))
-            .isStoredQuery(true)
-            .includeBodyLinks(false)
-            .build();
-
-    ApiRequestContext requestContext =
-        new ImmutableStaticRequestContext.Builder()
-            .webContext(appContext)
-            .api(api)
-            .requestUri(URI.create("/search/" + queryId))
-            .mediaType(
-                new ImmutableApiMediaType.Builder()
-                    .type(new MediaType("application", "geo+json"))
-                    .label("GeoJSON")
-                    .parameter("json")
-                    .build())
-            .alternateMediaTypes(Set.of())
-            .queryParameterSet(queryParameterSet)
-            .build();
-
-    try (Response response =
-        searchQueriesHandler.handle(SearchQueriesHandler.Query.QUERY, queryInput, requestContext)) {
-      Object entity = response.getEntity();
-
-      if (entity instanceof StreamingOutput) {
-        StreamingOutput streamingOutput = (StreamingOutput) entity;
-        OutputStream os = new ByteArrayOutputStream();
-        streamingOutput.write(os);
-        return os.toString();
-      }
-
-      return entity instanceof byte[] ? new String((byte[]) entity) : "";
-    }
+    Map<Object, Object> copy = new LinkedHashMap<>(map);
+    copy.remove("links");
+    return copy;
   }
 
   @Override
@@ -506,41 +470,51 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   @Override
   public McpSchema getSchema(OgcApi api) {
     OgcApiDataV2 apiData = api.getData();
+    String cacheKey = getCacheKey(api);
 
-    if (!schemas.containsKey(apiData.getStableHash())) {
+    if (!schemas.containsKey(cacheKey)) {
+      removeOutdated(schemas, apiData.getId(), cacheKey, schema -> {});
       LOGGER.debug("Creating MCP schema for API {}", apiData.getId());
 
       McpConfiguration mcpConfiguration =
           apiData.getExtension(McpConfiguration.class).orElseThrow();
 
-      List<StoredQueryExpression> storedQueries = storedQueryRepository.getAll(apiData);
-
-      List<McpTool> storedQueryTools =
-          McpToolUtils.filterAndCreateStoredQueries(
-              storedQueries, mcpConfiguration, extensionRegistry, apiData);
-
-      List<McpTool> collectionTools =
-          McpToolUtils.filterAndCreateCollections(
-              mcpConfiguration,
-              api,
-              extensionRegistry,
-              List.of(
-                  "bbox",
-                  "datetime",
-                  "limit",
-                  "offset",
-                  "sortby",
-                  "properties",
-                  "exclude-properties"));
-
       schemas.put(
-          apiData.getStableHash(),
+          cacheKey,
           new ImmutableMcpSchema.Builder()
               .addAllTools(
-                  Stream.concat(collectionTools.stream(), storedQueryTools.stream())
-                      .collect(Collectors.toList()))
+                  toolSources.stream()
+                      .flatMap(source -> source.getTools(api, mcpConfiguration).stream())
+                      .toList())
               .build());
     }
-    return schemas.get(apiData.getStableHash());
+    return schemas.get(cacheKey);
+  }
+
+  // the tools are derived from the API and from values such as the stored queries, which can change
+  // without a change of the API, for example when they are reloaded
+  private String getCacheKey(OgcApi api) {
+    return String.format(
+        "%s/%s/%s",
+        api.getId(),
+        api.getData().getStableHash(),
+        toolSources.stream()
+            .map(source -> String.valueOf(source.getFingerprint(api)))
+            .collect(Collectors.joining(",")));
+  }
+
+  // the server and the schema for a previous state of the API are no longer used
+  private static <T> void removeOutdated(
+      Map<String, T> cache, String apiId, String cacheKey, Consumer<T> onRemove) {
+    cache
+        .keySet()
+        .removeIf(
+            key -> {
+              if (key.startsWith(apiId + "/") && !key.equals(cacheKey)) {
+                Optional.ofNullable(cache.get(key)).ifPresent(onRemove);
+                return true;
+              }
+              return false;
+            });
   }
 }

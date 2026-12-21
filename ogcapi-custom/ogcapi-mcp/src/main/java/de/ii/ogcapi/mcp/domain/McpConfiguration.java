@@ -12,6 +12,7 @@ import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.xtraplatform.docs.JsonDynamicSubType;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.immutables.value.Value;
 
 /**
@@ -61,6 +62,92 @@ public interface McpConfiguration extends ExtensionConfiguration {
    * @since v4.7
    */
   Optional<Boolean> getAddMetadataAsText();
+
+  /**
+   * @langEn If set to `false`, the description of the API is only given in the instructions of the
+   *     MCP server, not also at the end of each tool description. This keeps the tool definitions
+   *     small, but clients that do not pass the instructions to the model then no longer see the
+   *     description of the API.
+   * @langDe Wenn auf `false` gesetzt, wird die Beschreibung der API nur in den Anweisungen
+   *     (Instructions) des MCP-Servers angegeben, nicht zusätzlich am Ende jeder Tool-Beschreibung.
+   *     Das hält die Tool-Definitionen klein, Clients, die die Anweisungen nicht an das Modell
+   *     weitergeben, sehen die Beschreibung der API dann aber nicht mehr.
+   * @default true
+   * @since v4.10
+   */
+  Optional<Boolean> getApiDescriptionInTools();
+
+  /**
+   * @langEn Queryables that are not arguments of their own in the tools of the collections. They
+   *     can still be used in the argument `filter`. This keeps the tool definitions small, for
+   *     example for queryables that are rarely used on their own.
+   * @langDe Queryables, die in den Tools der Collections keine eigenen Argumente sind. Sie können
+   *     weiterhin im Argument `filter` verwendet werden. Das hält die Tool-Definitionen klein, zum
+   *     Beispiel bei Queryables, die selten allein verwendet werden.
+   * @default []
+   * @since v4.10
+   */
+  List<String> getFilterOnlyQueryables();
+
+  /**
+   * @langEn If set to `false`, the tools of the collections return the geometry only on request:
+   *     the geometry properties are added to the properties that the argument `exclude-properties`
+   *     leaves out by default. A call asks for the geometry with an empty `exclude-properties` or
+   *     by naming it in `properties`. Most questions do not need the geometry, which is often the
+   *     largest part of a result. Requires the building block "Projections".
+   * @langDe Wenn auf `false` gesetzt, liefern die Tools der Collections die Geometrie nur auf
+   *     Anfrage: Die Geometrie-Eigenschaften werden zu den Eigenschaften hinzugefügt, die das
+   *     Argument `exclude-properties` standardmäßig auslässt. Ein Aufruf fordert die Geometrie mit
+   *     einem leeren `exclude-properties` an oder indem er sie in `properties` nennt. Die meisten
+   *     Fragen benötigen die Geometrie nicht, die oft den größten Teil eines Ergebnisses ausmacht.
+   *     Erfordert das Modul "Projections".
+   * @default true
+   * @since v4.10
+   */
+  Optional<Boolean> getGeometryByDefault();
+
+  /**
+   * @langEn The tools for the features of the collections. With `PER_COLLECTION`, each collection
+   *     is a tool `collection_{collectionId}` whose arguments include the queryables of the
+   *     collection. With `GENERIC`, there are two tools for all collections: `collection_query`
+   *     with the collection as an argument, which accepts each queryable of the collection as an
+   *     argument of its own, and `collection_describe`, which returns the description of a
+   *     collection, its queryables and the properties that are left out by default. This keeps the
+   *     tool definitions small for APIs with several collections; an agent then asks for the
+   *     properties of a collection when it needs them. The option `filterOnlyQueryables` has no
+   *     effect with `GENERIC`. Only on the level of the API.
+   * @langDe Die Tools für die Features der Collections. Mit `PER_COLLECTION` ist jede Collection
+   *     ein Tool `collection_{collectionId}`, dessen Argumente die Queryables der Collection
+   *     umfassen. Mit `GENERIC` gibt es zwei Tools für alle Collections: `collection_query` mit der
+   *     Collection als Argument, das jedes Queryable der Collection als eigenes Argument
+   *     akzeptiert, und `collection_describe`, das die Beschreibung einer Collection, ihre
+   *     Queryables und die standardmäßig ausgelassenen Eigenschaften liefert. Das hält die
+   *     Tool-Definitionen bei APIs mit mehreren Collections klein; ein Agent fragt die
+   *     Eigenschaften einer Collection dann ab, wenn er sie benötigt. Die Option
+   *     `filterOnlyQueryables` hat mit `GENERIC` keine Wirkung. Nur auf der Ebene der API.
+   * @default PER_COLLECTION
+   * @since v4.10
+   */
+  Optional<CollectionTools> getCollectionTools();
+
+  enum CollectionTools {
+    PER_COLLECTION,
+    GENERIC
+  }
+
+  @Override
+  default ExtensionConfiguration mergeInto(ExtensionConfiguration source) {
+    return new ImmutableMcpConfiguration.Builder()
+        .from(source)
+        .from(this)
+        .filterOnlyQueryables(
+            Stream.concat(
+                    ((McpConfiguration) source).getFilterOnlyQueryables().stream(),
+                    getFilterOnlyQueryables().stream())
+                .distinct()
+                .toList())
+        .build();
+  }
 
   @Value.Immutable
   @JsonDeserialize(builder = ImmutableMcpIncludeExclude.Builder.class)
