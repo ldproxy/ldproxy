@@ -23,6 +23,7 @@ import de.ii.ogcapi.foundation.domain.SchemaValidator;
 import de.ii.ogcapi.foundation.domain.SpecificationMaturity;
 import de.ii.ogcapi.foundation.domain.TypedQueryParameter;
 import de.ii.ogcapi.tiles.domain.TileGenerationUserParameter;
+import de.ii.xtraplatform.features.domain.FeatureSchema;
 import de.ii.xtraplatform.features.domain.ImmutableFeatureQuery;
 import de.ii.xtraplatform.tiles.domain.ImmutableTileGenerationParametersTransient;
 import de.ii.xtraplatform.tiles.domain.TileGenerationSchema;
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 
 /**
  * @title exclude-properties
@@ -44,14 +46,19 @@ import java.util.concurrent.ConcurrentMap;
  * @langEn The properties that should be excluded for each feature. The parameter value is a
  *     comma-separated list of property names. The name of an object excludes the whole object, a
  *     path such as `address.street` excludes only that member of the object. By default, all
- *     feature properties with a value are returned. An empty value excludes no property. The
- *     parameter must not be used together with the "properties" parameter.
+ *     feature properties with a value are returned, except the properties with the role `AUXILIARY`
+ *     in the feature schema or, if set, the properties in `defaultExcludedProperties`; this default
+ *     does not apply to vector tiles. An empty value excludes no property. The parameter must not
+ *     be used together with the "properties" parameter; if "properties" is set, the default does
+ *     not apply.
  * @langDe Die Eigenschaften, die für jedes Feature ausgeschlossen werden sollen. Der Parameterwert
  *     ist eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts schließt das
  *     ganze Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
- *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben. Ein leerer Wert schließt
- *     keine Eigenschaft aus. Der Parameter darf nicht zusammen mit dem Parameter "properties"
- *     verwendet werden.
+ *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben, außer den Eigenschaften mit
+ *     der Rolle `AUXILIARY` im Feature-Schema oder, falls angegeben, den Eigenschaften in
+ *     `defaultExcludedProperties`; dieser Standard gilt nicht für Vektorkacheln. Ein leerer Wert
+ *     schließt keine Eigenschaft aus. Der Parameter darf nicht zusammen mit dem Parameter
+ *     "properties" verwendet werden; ist "properties" angegeben, gilt der Standard nicht.
  */
 @Singleton
 @AutoBind
@@ -84,7 +91,7 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, all feature properties with a value are returned. An empty value excludes no property. The parameter must not be used together with the 'properties' parameter.";
+    return "The properties that should be excluded for each feature. The parameter value is a comma-separated list of property names. The name of an object excludes the whole object, a path such as 'address.street' excludes only that member of the object. By default, the properties in the default value of the parameter are excluded; an empty value excludes no property. The parameter must not be used together with the 'properties' parameter; if 'properties' is set, the default does not apply.";
   }
 
   @Override
@@ -105,19 +112,61 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
         .computeIfAbsent("*", ignore -> new ArraySchema().items(new StringSchema().minLength(1)));
   }
 
+  /**
+   * The properties that are excluded if a request sets neither this parameter nor "properties": the
+   * properties in {@code defaultExcludedProperties} or, if none are set, the properties with the
+   * role {@code AUXILIARY}.
+   */
+  List<String> getDefaultExcludedProperties(OgcApiDataV2 apiData, String collectionId) {
+    List<String> excludable = schemaInfo.getPropertyNames(apiData, collectionId, true, false, true);
+    List<String> configured =
+        apiData
+            .getExtension(ProjectionsConfiguration.class, collectionId)
+            .map(ProjectionsConfiguration::getDefaultExcludedProperties)
+            .orElse(List.of());
+    List<String> auxiliary =
+        configured.isEmpty()
+            ? Optional.ofNullable(apiData.getCollections().get(collectionId))
+                .flatMap(collectionData -> providers.getFeatureSchema(apiData, collectionData))
+                .map(
+                    schema ->
+                        schema.getAllNestedProperties().stream()
+                            .filter(FeatureSchema::isAuxiliary)
+                            .map(FeatureSchema::getFullPathAsString)
+                            .toList())
+                .orElse(List.of())
+            : List.of();
+    return defaultExcludedProperties(excludable, configured, auxiliary);
+  }
+
+  // the configured default or, if none is configured, the auxiliary properties
+  static List<String> defaultExcludedProperties(
+      List<String> excludable, List<String> configured, List<String> auxiliary) {
+    return (configured.isEmpty() ? auxiliary : configured)
+        .stream().filter(excludable::contains).toList();
+  }
+
   @Override
   public Schema<?> getSchema(OgcApiDataV2 apiData, String collectionId) {
     return schemaMap
         .computeIfAbsent(apiData.hashCode(), ignore -> new ConcurrentHashMap<>())
         .computeIfAbsent(
             collectionId,
-            ignore ->
-                new ArraySchema()
-                    .items(
-                        new StringSchema()
-                            ._enum(
-                                schemaInfo.getPropertyNames(
-                                    apiData, collectionId, true, false, true))));
+            ignore -> {
+              // an empty value excludes no properties, also none of the default
+              ArraySchema schema =
+                  new ArraySchema()
+                      .items(
+                          new StringSchema()
+                              ._enum(
+                                  schemaInfo.getPropertyNames(
+                                      apiData, collectionId, true, false, true)));
+              List<String> defaultExcluded = getDefaultExcludedProperties(apiData, collectionId);
+              if (!defaultExcluded.isEmpty()) {
+                schema.setDefault(defaultExcluded);
+              }
+              return schema;
+            });
   }
 
   @Override
@@ -168,8 +217,10 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
       QueryParameterSet parameters,
       OgcApiDataV2 apiData,
       FeatureTypeConfigurationOgcApi collectionData) {
-    parameters
-        .getValue(this)
+    excludedProperties(
+            parameters.getValue(this),
+            parameters.getTypedValues().containsKey("properties"),
+            () -> getDefaultExcludedProperties(apiData, collectionData.getId()))
         .ifPresent(
             excludeProperties -> {
               // the selection is expressed by the properties that are not excluded, the enclosing
@@ -191,6 +242,19 @@ public class QueryParameterExcludeProperties extends OgcApiQueryParameterBase
             });
   }
 
+  // the requested exclusions or, if the request does not select the properties itself, the default
+  static Optional<List<String>> excludedProperties(
+      Optional<List<String>> requested,
+      boolean propertiesRequested,
+      Supplier<List<String>> defaultExcluded) {
+    if (requested.isPresent() || propertiesRequested) {
+      return requested;
+    }
+    List<String> defaults = defaultExcluded.get();
+    return defaults.isEmpty() ? Optional.empty() : Optional.of(defaults);
+  }
+
+  // the default does not apply to tiles: their generation does not evaluate parameter defaults
   @Override
   public void applyTo(
       ImmutableTileGenerationParametersTransient.Builder userParametersBuilder,
