@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html{{#language}} lang="{{language}}"{{/language}}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -17,6 +17,8 @@
 {{/keywords}}
 
 {{#canonicalUrl}}<link rel="canonical" href="{{.}}"/>{{/canonicalUrl}}
+{{#headLinks}}<link rel="{{rel}}" href="{{href}}"{{#type}} type="{{.}}"{{/type}}/>
+{{/headLinks}}
 {{#metaPagination}}{{#url}}<link rel="{{label}}" href="{{path}}{{#queryWithout}}limit,offset{{/queryWithout}}{{.}}"/>{{/url}}{{/metaPagination}}
 
 {{> style-common}}

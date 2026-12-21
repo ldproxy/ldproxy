@@ -9,10 +9,16 @@ package de.ii.ogcapi.mcp.domain;
 
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import jakarta.servlet.http.HttpServlet;
+import java.util.List;
 
 public interface McpServer {
 
   McpSchema getSchema(OgcApi api);
 
   HttpServlet getServlet(OgcApi api);
+
+  /**
+   * @return the MCP protocol versions that the server endpoint of every API supports
+   */
+  List<String> getProtocolVersions();
 }

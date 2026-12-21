@@ -201,9 +201,11 @@ public interface HtmlConfiguration extends ExtensionConfiguration {
   Boolean getEnabled();
 
   /**
-   * @langEn Set `noIndex` for all sites to prevent search engines from indexing.
+   * @langEn Set `noIndex` for all sites to prevent search engines from indexing. All responses of
+   *     the API, not only the HTML pages, also carry the header `X-Robots-Tag: noindex`.
    * @langDe Steuert, ob in allen Seiten `noIndex` gesetzt wird und Suchmaschinen angezeigt wird,
-   *     dass sie die Seiten nicht indizieren sollen.
+   *     dass sie die Seiten nicht indizieren sollen. Alle Antworten der API, nicht nur die
+   *     HTML-Seiten, tragen dann auch den Header `X-Robots-Tag: noindex`.
    * @default true
    */
   @Nullable

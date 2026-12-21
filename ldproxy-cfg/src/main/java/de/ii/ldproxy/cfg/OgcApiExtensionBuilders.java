@@ -15,6 +15,7 @@ import de.ii.ogcapi.collections.schema.domain.ImmutableSchemaConfiguration;
 import de.ii.ogcapi.common.domain.ImmutableCommonConfiguration;
 import de.ii.ogcapi.crs.domain.ImmutableCrsConfiguration;
 import de.ii.ogcapi.crud.domain.ImmutableCrudConfiguration;
+import de.ii.ogcapi.discovery.domain.ImmutableDiscoveryConfiguration;
 import de.ii.ogcapi.features.cityjson.domain.ImmutableCityJsonConfiguration;
 import de.ii.ogcapi.features.core.domain.ImmutableFeaturesCoreConfiguration;
 import de.ii.ogcapi.features.csv.domain.ImmutableCsvConfiguration;
@@ -33,6 +34,7 @@ import de.ii.ogcapi.foundation.domain.ImmutableFoundationConfiguration;
 import de.ii.ogcapi.geometry.simplification.app.ImmutableGeometrySimplificationConfiguration;
 import de.ii.ogcapi.html.domain.ImmutableHtmlConfiguration;
 import de.ii.ogcapi.json.domain.ImmutableJsonConfiguration;
+import de.ii.ogcapi.markdown.domain.ImmutableMarkdownConfiguration;
 import de.ii.ogcapi.mcp.domain.ImmutableMcpConfiguration;
 import de.ii.ogcapi.oas30.domain.ImmutableOas30Configuration;
 import de.ii.ogcapi.projections.app.ImmutableProjectionsConfiguration;
@@ -81,6 +83,10 @@ public interface OgcApiExtensionBuilders {
 
   default ImmutableCityJsonConfiguration.Builder cityJson() {
     return new ImmutableCityJsonConfiguration.Builder();
+  }
+
+  default ImmutableDiscoveryConfiguration.Builder discovery() {
+    return new ImmutableDiscoveryConfiguration.Builder();
   }
 
   default ImmutableFeaturesCoreConfiguration.Builder featuresCore() {
@@ -137,6 +143,10 @@ public interface OgcApiExtensionBuilders {
 
   default ImmutableJsonFgConfiguration.Builder jsonFg() {
     return new ImmutableJsonFgConfiguration.Builder();
+  }
+
+  default ImmutableMarkdownConfiguration.Builder markdown() {
+    return new ImmutableMarkdownConfiguration.Builder();
   }
 
   default ImmutableMcpConfiguration.Builder mcp() {
