@@ -33,6 +33,9 @@ import java.util.Optional;
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
  *     and
  *     [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
+ *     <p>The endpoint supports clients of the MCP revision 2026-07-28 as well as clients of the
+ *     earlier revisions 2025-03-26, 2025-06-18 and 2025-11-25. Both get the same tools with the
+ *     same results.
  *     <p>The `/{apiId}/mcp/schema` endpoint only has informational character and can be used to
  *     check the generated MCP definitions.
  * @scopeDe Dieser Baustein leitet automatisch MCP Tool-Definitionen aus den ausgewählten
@@ -42,6 +45,9 @@ import java.util.Optional;
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
  *     und
  *     [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
+ *     <p>Der Endpunkt unterstützt sowohl Clients der MCP-Revision 2026-07-28 als auch Clients der
+ *     früheren Revisionen 2025-03-26, 2025-06-18 und 2025-11-25. Beide erhalten dieselben Tools mit
+ *     denselben Ergebnissen.
  *     <p>Der Endpunkt `/{apiId}/mcp/schema` hat nur informativen Charakter und kann verwendet
  *     werden, um die generierten MCP-Definitionen zu überprüfen.
  * @ref:cfg {@link de.ii.ogcapi.mcp.domain.McpConfiguration}
