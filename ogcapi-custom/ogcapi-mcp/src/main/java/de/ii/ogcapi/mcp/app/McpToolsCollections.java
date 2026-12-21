@@ -13,6 +13,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
 import de.ii.ogcapi.features.core.domain.ImmutableQueryInputFeatures;
+import de.ii.ogcapi.foundation.domain.ApiRequestAuthorizer;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
@@ -67,6 +68,7 @@ final class McpToolsCollections implements McpToolSource {
   private final FeaturesCoreProviders providers;
   private final FeaturesQuery ogcApiFeaturesQuery;
   private final FeaturesCoreQueriesHandler featuresCoreQueriesHandler;
+  private final ApiRequestAuthorizer apiRequestAuthorizer;
   private final ObjectMapper mcpObjectMapper;
   // the tools per collection behind the generic tools, by API id
   private final Map<String, CachedTools> collectionTools = new ConcurrentHashMap<>();
@@ -77,12 +79,14 @@ final class McpToolsCollections implements McpToolSource {
       FeaturesCoreProviders providers,
       FeaturesQuery ogcApiFeaturesQuery,
       FeaturesCoreQueriesHandler featuresCoreQueriesHandler,
+      ApiRequestAuthorizer apiRequestAuthorizer,
       ObjectMapper mcpObjectMapper) {
     this.appContext = appContext;
     this.extensionRegistry = extensionRegistry;
     this.providers = providers;
     this.ogcApiFeaturesQuery = ogcApiFeaturesQuery;
     this.featuresCoreQueriesHandler = featuresCoreQueriesHandler;
+    this.apiRequestAuthorizer = apiRequestAuthorizer;
     this.mcpObjectMapper = mcpObjectMapper;
   }
 
@@ -289,6 +293,21 @@ final class McpToolsCollections implements McpToolSource {
                         String.format(
                             "Features are not supported in collection '%s'.", collectionId)));
 
+    // the same permissions as a request to the features of the collection; the query is derived
+    // from the parameters of the request that is returned, a policy may have added some
+    ApiRequestContext requestContext =
+        McpInternalRequests.internalRequest(
+                appContext, api, mcpRequest, linkParams, "collections", collectionId, "items")
+            .method("GET")
+            .mediaType(McpInternalRequests.GEOJSON)
+            .alternateMediaTypes(
+                McpInternalRequests.alternateMediaTypes(tool, McpInternalRequests.GEOJSON))
+            .queryParameterSet(parameterSet)
+            .build();
+    requestContext =
+        McpInternalRequests.authorize(apiRequestAuthorizer, tool, requestContext, Optional.empty());
+    parameterSet = requestContext.getQueryParameterSet();
+
     int defaultPageSize = coreConfiguration.getDefaultPageSize();
 
     FeatureQuery query =
@@ -310,15 +329,6 @@ final class McpToolsCollections implements McpToolSource {
             .defaultPageSize(Optional.of(defaultPageSize))
             .profiles(Profile.of(extensionRegistry, ProfileRelAsKeyTitle.ID))
             .sendResponseAsStream(false)
-            .build();
-
-    ApiRequestContext requestContext =
-        McpInternalRequests.internalRequest(
-                appContext, api, mcpRequest, linkParams, "collections", collectionId, "items")
-            .mediaType(McpInternalRequests.GEOJSON)
-            .alternateMediaTypes(
-                McpInternalRequests.alternateMediaTypes(tool, McpInternalRequests.GEOJSON))
-            .queryParameterSet(parameterSet)
             .build();
 
     try (Response response =

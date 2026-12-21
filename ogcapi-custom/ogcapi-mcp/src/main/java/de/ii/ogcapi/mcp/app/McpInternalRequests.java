@@ -10,6 +10,7 @@ package de.ii.ogcapi.mcp.app;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiMediaTypeContent;
 import de.ii.ogcapi.foundation.domain.ApiOperation;
+import de.ii.ogcapi.foundation.domain.ApiRequestAuthorizer;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ImmutableApiMediaType;
 import de.ii.ogcapi.foundation.domain.ImmutableStaticRequestContext;
@@ -81,7 +82,27 @@ final class McpInternalRequests {
     parameters.forEach(uri::setParameter);
     mcpRequest.ifPresent(request -> builder.basePathSegments(request.getBasePathSegments()));
 
-    return builder.requestUri(URI.create(uri.toString()));
+    return builder
+        .requestUri(URI.create(uri.toString()))
+        .user(mcpRequest.flatMap(ApiRequestContext::getUser));
+  }
+
+  // a tool call requires the same permissions as a request to the operation of the tool; a policy
+  // may change the request, e.g. add a filter, so the request that is returned is executed
+  static ApiRequestContext authorize(
+      ApiRequestAuthorizer authorizer,
+      McpTool tool,
+      ApiRequestContext internalRequest,
+      Optional<byte[]> body) {
+    return authorizer.checkAuthorization(
+        internalRequest,
+        tool.getOperation()
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "The MCP tool '%s' has no operation.".formatted(tool.getId()))),
+        internalRequest.getUser(),
+        body);
   }
 
   /**
