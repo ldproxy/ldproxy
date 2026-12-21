@@ -37,6 +37,7 @@ import jakarta.ws.rs.core.StreamingOutput;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +94,24 @@ final class McpToolsStoredQueries implements McpToolSource {
   @Override
   public int getFingerprint(OgcApi api) {
     return storedQueryRepository.getAll(api.getData()).hashCode();
+  }
+
+  // a stored query has the query parameter limit only if it defines it, with its own maximum
+  @Override
+  public Optional<Integer> getMaximumLimit(
+      OgcApi api, McpTool tool, Map<String, Object> arguments) {
+    return tool.getQueryParameters().stream()
+        .filter(param -> "limit".equals(param.getName()))
+        .findFirst()
+        .flatMap(
+            param ->
+                Optional.ofNullable(param.getSchema(api.getData(), Optional.empty()).getMaximum())
+                    .map(BigDecimal::intValue)
+                    .or(
+                        () ->
+                            api.getData()
+                                .getExtension(FeaturesCoreConfiguration.class)
+                                .map(FeaturesCoreConfiguration::getMaximumPageSize)));
   }
 
   @Override
