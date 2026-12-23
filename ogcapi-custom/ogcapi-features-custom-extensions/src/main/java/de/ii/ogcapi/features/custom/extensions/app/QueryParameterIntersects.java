@@ -23,11 +23,14 @@ import de.ii.ogcapi.foundation.domain.SchemaValidator;
 import de.ii.ogcapi.foundation.domain.SpecificationMaturity;
 import de.ii.ogcapi.foundation.domain.TypedQueryParameter;
 import de.ii.xtraplatform.cql.domain.BooleanValue2;
-import de.ii.xtraplatform.cql.domain.Cql;
-import de.ii.xtraplatform.cql.domain.Cql.Format;
 import de.ii.xtraplatform.cql.domain.Cql2Expression;
+import de.ii.xtraplatform.cql.domain.IsNull;
+import de.ii.xtraplatform.cql.domain.Or;
+import de.ii.xtraplatform.cql.domain.Property;
+import de.ii.xtraplatform.cql.domain.SIntersects;
+import de.ii.xtraplatform.cql.domain.SpatialLiteral;
+import de.ii.xtraplatform.crs.domain.OgcCrs;
 import de.ii.xtraplatform.features.domain.FeatureSchema;
-import de.ii.xtraplatform.features.domain.SchemaBase;
 import de.ii.xtraplatform.geometries.domain.Geometry;
 import de.ii.xtraplatform.geometries.domain.transcode.wktwkb.GeometryDecoderWkt;
 import de.ii.xtraplatform.web.domain.Http;
@@ -63,21 +66,18 @@ public class QueryParameterIntersects extends OgcApiQueryParameterBase
   private final GeometryDecoderWkt wktDecoder;
   private final HttpClient httpClient;
   private final SchemaValidator schemaValidator;
-  private final Cql cql;
 
   @Inject
   public QueryParameterIntersects(
       FeaturesCoreProviders providers,
       GeometryHelperWKT geometryHelper,
       Http http,
-      SchemaValidator schemaValidator,
-      Cql cql) {
+      SchemaValidator schemaValidator) {
     this.providers = providers;
     this.geometryHelper = geometryHelper;
     this.wktDecoder = new GeometryDecoderWkt();
     this.httpClient = http.getDefaultClient();
     this.schemaValidator = schemaValidator;
-    this.cql = cql;
   }
 
   @Override
@@ -153,11 +153,21 @@ public class QueryParameterIntersects extends OgcApiQueryParameterBase
     }
 
     String property = filterGeometry.get().getFullPathAsString();
-    String isNull =
-        filterGeometry.map(SchemaBase::isRequired).orElse(false)
-            ? ""
-            : String.format(" OR \"%s\" IS NULL", property);
-    return cql.read(String.format("S_INTERSECTS(\"%s\",%s)%s", property, wkt, isNull), Format.TEXT);
+    Cql2Expression intersects =
+        SIntersects.of(Property.of(property), SpatialLiteral.of(decodeWkt(wkt)));
+
+    return filterGeometry.get().isRequired() ? intersects : Or.of(intersects, IsNull.of(property));
+  }
+
+  private Geometry<?> decodeWkt(String wkt) {
+    try {
+      return wktDecoder.decodeSimpleFeature(wkt, Optional.of(OgcCrs.CRS84));
+    } catch (IOException | IllegalStateException e) {
+      throw new IllegalArgumentException(
+          String.format(
+              "The parameter '%s' is not a valid WKT geometry: %s", getName(), e.getMessage()),
+          e);
+    }
   }
 
   @Override
