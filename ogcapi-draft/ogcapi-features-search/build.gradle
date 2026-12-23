@@ -31,4 +31,5 @@ dependencies {
     provided 'de.interactive_instruments:ogcapi-sorting'
 
     testProvided 'de.interactive_instruments:xtraplatform-cache'
+    testProvided 'de.interactive_instruments:xtraplatform-proj'
 }
