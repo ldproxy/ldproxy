@@ -12,8 +12,6 @@ import de.ii.ogcapi.common.domain.OgcApiDatasetView;
 import de.ii.ogcapi.foundation.domain.ApiMetadata;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.Link;
-import de.ii.ogcapi.html.domain.ImmutableMapClient;
-import de.ii.ogcapi.html.domain.ImmutableStyle;
 import de.ii.ogcapi.html.domain.MapClient;
 import java.util.List;
 import java.util.Map;
@@ -204,14 +202,7 @@ public abstract class OgcApiCollectionView extends OgcApiDatasetView {
 
   @Value.Derived
   public MapClient mapClient() {
-    return new ImmutableMapClient.Builder()
-        .backgroundUrl(Optional.ofNullable(htmlConfig().getBasemapUrl()))
-        .attribution(Optional.ofNullable(htmlConfig().getBasemapAttribution()))
-        .bounds(Optional.ofNullable(this.getBbox()))
-        .drawBounds(true)
-        .isInteractive(false)
-        .defaultStyle(new ImmutableStyle.Builder().color("red").build())
-        .build();
+    return extentMapClient();
   }
 
   @Value.Derived

@@ -61,6 +61,7 @@ import jakarta.inject.Singleton;
 import java.text.MessageFormat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -364,6 +365,17 @@ public class FeaturesCoreBuildingBlock
         .or(() -> computeBbox(apiData, collectionId))
         .ifPresent(bbox -> api.setSpatialExtent(collectionId, bbox));
 
+    int maxClusters =
+        collectionData
+            .getExtension(FeaturesCoreConfiguration.class)
+            .map(FeaturesCoreConfiguration::getExtentClusters)
+            .orElse(0);
+    // also on a reload, where clusters of the previous configuration may still be set
+    computeClusters(api, collectionData, maxClusters)
+        .ifPresentOrElse(
+            clusters -> api.setSpatialExtentClusters(collectionId, clusters, maxClusters),
+            () -> api.removeSpatialExtentClusters(collectionId));
+
     configuredTemporalExtent(apiData, collectionData)
         .or(() -> computeInterval(apiData, collectionId))
         .ifPresent(interval -> api.setTemporalExtent(collectionId, interval));
@@ -415,7 +427,11 @@ public class FeaturesCoreBuildingBlock
             change
                 .getNewBoundingBox()
                 .flatMap(this::transformToCrs84)
-                .ifPresent(bbox -> api.updateSpatialExtent(collectionId, bbox));
+                .ifPresent(
+                    bbox -> {
+                      api.updateSpatialExtent(collectionId, bbox);
+                      api.updateSpatialExtentClusters(collectionId, bbox);
+                    });
           }
           if (!hasFixedTemporalExtent) {
             change
@@ -463,34 +479,75 @@ public class FeaturesCoreBuildingBlock
               .getExtension(FeaturesCoreConfiguration.class)
               .flatMap(FeaturesCoreConfiguration::getFeatureType)
               .orElse(collectionId);
-      Optional<BoundingBox> spatialExtent = featureExtents.get().getSpatialExtent(featureType);
-      if (spatialExtent.isPresent()) {
-
-        BoundingBox boundingBox = spatialExtent.get();
-        if (!OgcCrs.CRS84.equals(boundingBox.getEpsgCrs())
-            && !boundingBox.getEpsgCrs().equals(OgcCrs.CRS84h)) {
-          Optional<CrsTransformer> transformer =
-              boundingBox.is3d()
-                  ? crsTransformerFactory.getTransformer(boundingBox.getEpsgCrs(), OgcCrs.CRS84h)
-                  : crsTransformerFactory.getTransformer(boundingBox.getEpsgCrs(), OgcCrs.CRS84);
-          if (transformer.isPresent()) {
-            try {
-              boundingBox = transformer.get().transformBoundingBox(boundingBox);
-            } catch (CrsTransformationException e) {
-              LOGGER.error(
-                  "Error while computing spatial extent of collection '{}' while transforming the CRS of the bounding box: {}",
-                  collectionId,
-                  e.getMessage());
-              return Optional.empty();
-            }
-          }
-        }
-
-        return Optional.of(boundingBox);
-      }
+      return featureExtents
+          .get()
+          .getSpatialExtent(featureType)
+          .flatMap(bbox -> transformToDefaultCrs(bbox, collectionId));
     }
 
     return Optional.empty();
+  }
+
+  /**
+   * The clusters are empty, if the collection has no data. They are not present, if they are not
+   * enabled, not supported by the provider or cannot be computed.
+   */
+  private Optional<List<BoundingBox>> computeClusters(
+      OgcApi api, FeatureTypeConfigurationOgcApi collectionData, int maxClusters) {
+    OgcApiDataV2 apiData = api.getData();
+    String collectionId = collectionData.getId();
+
+    if (maxClusters < 2 || configuredSpatialExtent(apiData, collectionData).isPresent()) {
+      return Optional.empty();
+    }
+
+    String featureType =
+        collectionData
+            .getExtension(FeaturesCoreConfiguration.class)
+            .flatMap(FeaturesCoreConfiguration::getFeatureType)
+            .orElse(collectionId);
+    List<BoundingBox> nativeClusters =
+        providers
+            .getFeatureProvider(apiData, collectionData, FeatureProvider::extents)
+            .map(extents -> extents.getSpatialExtentClusters(featureType, maxClusters))
+            .orElse(List.of());
+    List<BoundingBox> clusters =
+        nativeClusters.stream()
+            .map(bbox -> transformToDefaultCrs(bbox, collectionId))
+            .flatMap(Optional::stream)
+            // a cluster that crosses the antimeridian cannot be merged with other clusters
+            .filter(bbox -> bbox.getXmin() <= bbox.getXmax())
+            .toList();
+
+    boolean isComplete = clusters.size() == nativeClusters.size();
+    boolean hasData = api.getSpatialExtent(collectionId).isPresent();
+
+    return isComplete && !(clusters.isEmpty() && hasData)
+        ? Optional.of(clusters)
+        : Optional.empty();
+  }
+
+  private Optional<BoundingBox> transformToDefaultCrs(BoundingBox bbox, String collectionId) {
+    if (OgcCrs.CRS84.equals(bbox.getEpsgCrs()) || OgcCrs.CRS84h.equals(bbox.getEpsgCrs())) {
+      return Optional.of(bbox);
+    }
+
+    Optional<CrsTransformer> transformer =
+        crsTransformerFactory.getTransformer(
+            bbox.getEpsgCrs(), bbox.is3d() ? OgcCrs.CRS84h : OgcCrs.CRS84);
+    if (transformer.isEmpty()) {
+      return Optional.of(bbox);
+    }
+
+    try {
+      return Optional.of(transformer.get().transformBoundingBox(bbox));
+    } catch (CrsTransformationException e) {
+      LOGGER.error(
+          "Error while computing spatial extent of collection '{}' while transforming the CRS of the bounding box: {}",
+          collectionId,
+          e.getMessage());
+      return Optional.empty();
+    }
   }
 
   private Optional<TemporalExtent> computeInterval(OgcApiDataV2 apiData, String collectionId) {
