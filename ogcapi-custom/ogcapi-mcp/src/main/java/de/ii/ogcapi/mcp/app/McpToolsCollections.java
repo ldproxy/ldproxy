@@ -108,7 +108,9 @@ final class McpToolsCollections implements McpToolSource {
 
   /**
    * The tools per collection behind the generic tools, by collection id. All queryables are
-   * arguments, the generic query tool accepts each of them. They are kept until the API changes.
+   * arguments, the generic query tool accepts each of them. They are kept until the API changes. If
+   * there are none, this is not kept, the definition of the features endpoint is empty while the
+   * endpoint is not available, for example while its feature provider is starting.
    */
   private Map<String, McpTool> collectionTools(OgcApi api, McpConfiguration configuration) {
     String cacheKey = api.getId() + "/" + api.getData().getStableHash();
@@ -127,7 +129,10 @@ final class McpToolsCollections implements McpToolSource {
     api.getData().getCollections().keySet().stream()
         .filter(byId::containsKey)
         .forEach(collectionId -> tools.put(collectionId, byId.get(collectionId)));
-    collectionTools.put(api.getId(), new CachedTools(cacheKey, Collections.unmodifiableMap(tools)));
+    if (!tools.isEmpty()) {
+      collectionTools.put(
+          api.getId(), new CachedTools(cacheKey, Collections.unmodifiableMap(tools)));
+    }
     return tools;
   }
 

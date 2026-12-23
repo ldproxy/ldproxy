@@ -8,6 +8,8 @@
 package de.ii.ogcapi.mcp.app
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration
+import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders
 import de.ii.ogcapi.features.search.domain.ImmutableStoredQueryExpression
 import de.ii.ogcapi.features.search.domain.ImmutableStringOrParameter
 import de.ii.ogcapi.features.search.domain.SearchConfiguration
@@ -21,11 +23,15 @@ import de.ii.ogcapi.foundation.domain.ExtensionConfiguration
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry
 import de.ii.ogcapi.foundation.domain.FormatExtension
 import de.ii.ogcapi.foundation.domain.ImmutableApiEndpointDefinition
+import de.ii.ogcapi.foundation.domain.ImmutableFeatureTypeConfigurationOgcApi
+import de.ii.ogcapi.foundation.domain.ImmutableOgcApiDataV2
 import de.ii.ogcapi.foundation.domain.ImmutableOgcApiResourceAuxiliary
 import de.ii.ogcapi.foundation.domain.OgcApi
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2
+import de.ii.ogcapi.foundation.domain.OgcApiPathParameter
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter
 import de.ii.ogcapi.mcp.domain.ImmutableMcpConfiguration
+import de.ii.ogcapi.mcp.domain.ImmutableMcpIncludeExclude
 import de.ii.ogcapi.mcp.domain.McpConfiguration
 import de.ii.xtraplatform.base.domain.AppContext
 import de.ii.xtraplatform.base.domain.Jackson
@@ -41,6 +47,7 @@ import spock.lang.Specification
 class McpToolsAvailabilitySpec extends Specification {
 
     boolean available = false
+    McpConfiguration configuration = new ImmutableMcpConfiguration.Builder().enabled(true).build()
     OgcApi api = Stub()
     McpServerImpl server
 
@@ -49,7 +56,13 @@ class McpToolsAvailabilitySpec extends Specification {
         apiData.getId() >> 'demo'
         apiData.getStableHash() >> 'hash'
         apiData.getDescription() >> Optional.empty()
-        apiData.getExtension(McpConfiguration) >> Optional.of(new ImmutableMcpConfiguration.Builder().enabled(true).build())
+        apiData.getExtension(McpConfiguration) >> { Optional.of(configuration) }
+        apiData.getCollections() >> new ImmutableOgcApiDataV2.Builder()
+                .id('demo')
+                .serviceType('OGC_API')
+                .putCollections('building', new ImmutableFeatureTypeConfigurationOgcApi.Builder().id('building').label('Buildings').build())
+                .build()
+                .getCollections()
         api.getId() >> 'demo'
         api.getData() >> apiData
         api.getUri() >> URI.create('http://localhost:7080/demo')
@@ -64,7 +77,9 @@ class McpToolsAvailabilitySpec extends Specification {
         ExtensionRegistry registry = Stub()
         Volatile2 health = Stub()
         health.isAvailable() >> { available }
-        registry.getExtensionsForType(EndpointExtension) >> [new StoredQueryEndpoint(registry, definition(), health)]
+        registry.getExtensionsForType(EndpointExtension) >> [
+                new TestEndpoint(registry, SearchConfiguration, storedQueryDefinition(), health),
+                new TestEndpoint(registry, FeaturesCoreConfiguration, featuresDefinition(), health)]
 
         AppContext appContext = Stub()
         appContext.getName() >> 'ldproxy'
@@ -72,7 +87,7 @@ class McpToolsAvailabilitySpec extends Specification {
         Jackson jackson = Stub()
         jackson.getDefaultObjectMapper() >> new ObjectMapper()
 
-        server = new McpServerImpl(appContext, jackson, registry, repository, null, null, null, null, null, null, null, null, Stub(ResourceStore))
+        server = new McpServerImpl(appContext, jackson, registry, repository, Stub(FeaturesCoreProviders), null, null, null, null, null, null, null, Stub(ResourceStore))
     }
 
     def 'tools that are missing while the API is starting are added once it is available'() {
@@ -89,6 +104,38 @@ class McpToolsAvailabilitySpec extends Specification {
         then:
         toolIds() == ['query_changes']
         !started.is(starting)
+    }
+
+    def 'collection tools that are missing while the API is starting are added once it is available: #collectionTools'() {
+        given:
+        configuration = new ImmutableMcpConfiguration.Builder()
+                .enabled(true)
+                .collectionTools(collectionTools)
+                .included(new ImmutableMcpIncludeExclude.Builder().addCollections('*').build())
+                .build()
+
+        when: 'the first request is received during the start'
+        server.getServlet(api)
+
+        then:
+        toolIds() == []
+
+        when:
+        available = true
+
+        then:
+        toolIds() == expected
+
+        when:
+        available = false
+
+        then:
+        toolIds() == expected
+
+        where:
+        collectionTools                                 || expected
+        McpConfiguration.CollectionTools.PER_COLLECTION || ['collection_building']
+        McpConfiguration.CollectionTools.GENERIC        || ['collection_query', 'collection_describe']
     }
 
     def 'the server is reused while the availability does not change'() {
@@ -119,31 +166,46 @@ class McpToolsAvailabilitySpec extends Specification {
         return server.getSchema(api).getTools().collect { it.getId() }
     }
 
-    private ApiEndpointDefinition definition() {
-        OgcApiQueryParameter offset = Stub()
-        offset.getName() >> 'offset'
-        offset.getSchema(_, _) >> new IntegerSchema()
+    private ApiEndpointDefinition storedQueryDefinition() {
+        return definition('/search/changes', 'changes.executeStoredQuery', 'offset', [])
+    }
+
+    private ApiEndpointDefinition featuresDefinition() {
+        OgcApiPathParameter collectionId = Stub()
+        collectionId.getName() >> 'collectionId'
+        collectionId.isExplodeInOpenApi(_) >> true
+
+        return definition('/collections/building/items', 'building.getItems', 'limit', [collectionId])
+    }
+
+    private ApiEndpointDefinition definition(String path, String operationId, String parameterName, List<OgcApiPathParameter> pathParameters) {
+        OgcApiQueryParameter parameter = Stub()
+        parameter.getName() >> parameterName
+        parameter.getSchema(_, _) >> new IntegerSchema()
         ApiOperation operation = Stub()
-        operation.getOperationId() >> 'changes.executeStoredQuery'
-        operation.getQueryParameters() >> [offset]
+        operation.getOperationId() >> operationId
+        operation.getQueryParameters() >> [parameter]
 
         return new ImmutableApiEndpointDefinition.Builder()
-                .apiEntrypoint('search')
+                .apiEntrypoint(path.split('/')[1])
                 .sortPriority(1)
-                .putResources('/search/changes', new ImmutableOgcApiResourceAuxiliary.Builder()
-                        .path('/search/changes')
+                .putResources(path, new ImmutableOgcApiResourceAuxiliary.Builder()
+                        .path(path)
+                        .pathParameters(pathParameters)
                         .putOperations('GET', operation)
                         .build())
                 .build()
     }
 
-    static class StoredQueryEndpoint extends Endpoint implements ApiExtensionHealth {
+    static class TestEndpoint extends Endpoint implements ApiExtensionHealth {
 
+        private final Class<? extends ExtensionConfiguration> buildingBlock
         private final ApiEndpointDefinition definition
         private final Volatile2 health
 
-        StoredQueryEndpoint(ExtensionRegistry registry, ApiEndpointDefinition definition, Volatile2 health) {
+        TestEndpoint(ExtensionRegistry registry, Class<? extends ExtensionConfiguration> buildingBlock, ApiEndpointDefinition definition, Volatile2 health) {
             super(registry)
+            this.buildingBlock = buildingBlock
             this.definition = definition
             this.health = health
         }
@@ -155,7 +217,7 @@ class McpToolsAvailabilitySpec extends Specification {
 
         @Override
         Class<? extends ExtensionConfiguration> getBuildingBlockConfigurationType() {
-            return SearchConfiguration
+            return buildingBlock
         }
 
         @Override
