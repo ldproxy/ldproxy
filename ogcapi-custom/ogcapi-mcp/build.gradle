@@ -13,6 +13,9 @@ dependencies {
     provided 'de.interactive_instruments:xtraplatform-cql'
     provided 'de.interactive_instruments:xtraplatform-crs'
 
+    // the API references these types
+    testProvided 'de.interactive_instruments:xtraplatform-cache'
+
     embedded (libCatalog.mcp.core) {
         exclude module: 'jackson-annotations'
         exclude module: 'reactive-streams'

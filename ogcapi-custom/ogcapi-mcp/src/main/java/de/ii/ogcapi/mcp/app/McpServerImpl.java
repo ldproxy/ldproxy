@@ -23,10 +23,13 @@ import de.ii.ogcapi.features.search.domain.ImmutableStoredQueryExpression;
 import de.ii.ogcapi.features.search.domain.ParameterResolver;
 import de.ii.ogcapi.features.search.domain.QueryExpression;
 import de.ii.ogcapi.features.search.domain.QueryExpressionQueryParameter;
+import de.ii.ogcapi.features.search.domain.SearchConfiguration;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
 import de.ii.ogcapi.features.search.domain.StoredQueryExpression;
 import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
+import de.ii.ogcapi.foundation.domain.ApiExtensionHealth;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.EndpointExtension;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
@@ -96,6 +99,9 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   private static final Logger LOGGER = LoggerFactory.getLogger(McpServerImpl.class);
   private static final String STORED_QUERY_PREFIX = "query_";
   private static final String COLLECTION_QUERY_PREFIX = "collection_";
+  // the building blocks with the endpoints that the tools are derived from
+  private static final Set<Class<? extends ExtensionConfiguration>> TOOL_BUILDING_BLOCKS =
+      Set.of(FeaturesCoreConfiguration.class, SearchConfiguration.class);
 
   private final Map<String, McpSchema> schemas = new ConcurrentHashMap<>();
   private final AppContext appContext;
@@ -149,7 +155,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   @Override
   public HttpServlet getServlet(OgcApi api) {
     return servers.computeIfAbsent(
-        api.getData().getStableHash(),
+        getCacheKey(servers, api),
         key -> {
           McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(withMcpErrorSerializer(objectMapper));
           HttpServletStatelessServerTransport transport =
@@ -506,8 +512,9 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   @Override
   public McpSchema getSchema(OgcApi api) {
     OgcApiDataV2 apiData = api.getData();
+    String cacheKey = getCacheKey(schemas, api);
 
-    if (!schemas.containsKey(apiData.getStableHash())) {
+    if (!schemas.containsKey(cacheKey)) {
       LOGGER.debug("Creating MCP schema for API {}", apiData.getId());
 
       McpConfiguration mcpConfiguration =
@@ -534,13 +541,42 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
                   "exclude-properties"));
 
       schemas.put(
-          apiData.getStableHash(),
+          cacheKey,
           new ImmutableMcpSchema.Builder()
               .addAllTools(
                   Stream.concat(collectionTools.stream(), storedQueryTools.stream())
                       .collect(Collectors.toList()))
               .build());
     }
-    return schemas.get(apiData.getStableHash());
+    return schemas.get(cacheKey);
+  }
+
+  // an endpoint that is not available, for example while its feature provider is starting, has an
+  // empty definition, so its tools are missing; such an incomplete state has its own key and is
+  // only used until all endpoints are available; the complete state is kept when an endpoint is
+  // unavailable later, a call of one of its tools then reports the error
+  private String getCacheKey(Map<String, ?> cache, OgcApi api) {
+    OgcApiDataV2 apiData = api.getData();
+    String completeKey = apiData.getStableHash();
+
+    if (cache.containsKey(completeKey)) {
+      return completeKey;
+    }
+
+    String unavailable =
+        extensionRegistry.getExtensionsForType(EndpointExtension.class).stream()
+            .filter(
+                endpoint ->
+                    TOOL_BUILDING_BLOCKS.contains(endpoint.getBuildingBlockConfigurationType()))
+            .filter(endpoint -> endpoint.isEnabledForApi(apiData))
+            .filter(
+                endpoint ->
+                    endpoint instanceof ApiExtensionHealth health
+                        && !health.getComposedVolatile(apiData).isAvailable())
+            .map(endpoint -> endpoint.getClass().getSimpleName())
+            .sorted()
+            .collect(Collectors.joining(","));
+
+    return unavailable.isEmpty() ? completeKey : completeKey + "/" + unavailable;
   }
 }
