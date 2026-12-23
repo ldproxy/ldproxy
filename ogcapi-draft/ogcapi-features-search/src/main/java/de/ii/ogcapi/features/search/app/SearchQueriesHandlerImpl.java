@@ -927,8 +927,7 @@ public class SearchQueriesHandlerImpl extends AbstractVolatileComposed
         .findFirst();
   }
 
-  private MultiFeatureQuery getMultiFeatureQuery(
-      OgcApi api, QueryExpression queryExpression, EpsgCrs crs) {
+  MultiFeatureQuery getMultiFeatureQuery(OgcApi api, QueryExpression queryExpression, EpsgCrs crs) {
     EpsgCrs filterCrs =
         queryExpression.getFilterCrs().map(EpsgCrs::fromString).orElse(OgcCrs.CRS84);
     Optional<Cql2Expression> topLevelFilter =
@@ -1215,6 +1214,9 @@ public class SearchQueriesHandlerImpl extends AbstractVolatileComposed
    * rejected, and (when enabled) coordinates are range-checked. Run on the merged filter before the
    * result-set references are resolved, so the consumed property is checked against the consuming
    * collection.
+   *
+   * <p>Without queryables any property is accepted, but unknown functions are still rejected,
+   * because the feature provider passes them on to the database.
    */
   private void validateFilter(
       OgcApiDataV2 apiData, String collectionId, Cql2Expression filter, EpsgCrs filterCrs) {
@@ -1229,11 +1231,10 @@ public class SearchQueriesHandlerImpl extends AbstractVolatileComposed
             .getExtension(QueryablesConfiguration.class)
             .map(qc -> qc.getQueryables(apiData, collectionData.get(), providers))
             .orElse(Map.of());
-    if (queryables.isEmpty()) {
-      return;
-    }
+    boolean hasQueryables = !queryables.isEmpty();
 
-    List<String> invalidProperties = cql.findInvalidProperties(filter, queryables.keySet());
+    List<String> invalidProperties =
+        hasQueryables ? cql.findInvalidProperties(filter, queryables.keySet()) : List.of();
     if (!invalidProperties.isEmpty()) {
       throw new BadRequestException(
           String.format(
@@ -1262,11 +1263,12 @@ public class SearchQueriesHandlerImpl extends AbstractVolatileComposed
     }
 
     boolean validateCoordinates =
-        collectionData
-            .get()
-            .getExtension(FeaturesCoreConfiguration.class)
-            .map(FeaturesCoreConfiguration::getValidateCoordinatesInQueries)
-            .orElse(false);
+        hasQueryables
+            && collectionData
+                .get()
+                .getExtension(FeaturesCoreConfiguration.class)
+                .map(FeaturesCoreConfiguration::getValidateCoordinatesInQueries)
+                .orElse(false);
     if (validateCoordinates) {
       EpsgCrs nativeCrs =
           provider.map(FeatureProvider::info).flatMap(FeatureInfo::getCrs).orElse(null);
