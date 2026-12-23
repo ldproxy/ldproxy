@@ -16,14 +16,19 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.github.azahnen.dagger.annotations.AutoBind;
+import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesQuery;
+import de.ii.ogcapi.features.search.domain.SearchConfiguration;
 import de.ii.ogcapi.features.search.domain.SearchQueriesHandler;
 import de.ii.ogcapi.features.search.domain.StoredQueryRepository;
+import de.ii.ogcapi.foundation.domain.ApiExtensionHealth;
 import de.ii.ogcapi.foundation.domain.ApiMetadata;
 import de.ii.ogcapi.foundation.domain.ApiRequestAuthorizer;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
+import de.ii.ogcapi.foundation.domain.EndpointExtension;
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
@@ -32,6 +37,7 @@ import de.ii.ogcapi.mcp.domain.McpConfiguration;
 import de.ii.ogcapi.mcp.domain.McpSchema;
 import de.ii.ogcapi.mcp.domain.McpServer;
 import de.ii.ogcapi.mcp.domain.McpTool;
+import de.ii.ogcapi.processes.domain.ProcessesCoreConfiguration;
 import de.ii.ogcapi.processes.domain.ProcessesExecutor;
 import de.ii.ogcapi.processes.domain.model.ProcessRepository;
 import de.ii.xtraplatform.base.domain.AppContext;
@@ -96,8 +102,15 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   private static final Logger LOGGER = LoggerFactory.getLogger(McpServerImpl.class);
   private static final Set<String> KEPT_RELS = Set.of("self", "next", "prev");
   private static final String HTML = "text/html";
+  // the building blocks with the endpoints that the tools are derived from
+  private static final Set<Class<? extends ExtensionConfiguration>> TOOL_BUILDING_BLOCKS =
+      Set.of(
+          FeaturesCoreConfiguration.class,
+          SearchConfiguration.class,
+          ProcessesCoreConfiguration.class);
 
   private final Map<String, McpSchema> schemas = new ConcurrentHashMap<>();
+  private final ExtensionRegistry extensionRegistry;
   private final ObjectMapper objectMapper;
   private final ObjectMapper mcpObjectMapper;
   private final Map<String, McpEraRouter> servers = new ConcurrentHashMap<>();
@@ -119,6 +132,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
       ProcessesExecutor processesExecutor,
       ApiRequestAuthorizer apiRequestAuthorizer,
       ResourceStore resourceStore) {
+    this.extensionRegistry = extensionRegistry;
     this.objectMapper = jackson.getDefaultObjectMapper();
     this.mcpObjectMapper = mcpObjectMapper(objectMapper);
     this.toolSources =
@@ -153,7 +167,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
 
   @Override
   public HttpServlet getServlet(OgcApi api) {
-    String cacheKey = getCacheKey(api);
+    String cacheKey = getCacheKey(servers, api);
     McpEraRouter current = servers.get(cacheKey);
     if (Objects.nonNull(current)) {
       return current;
@@ -815,7 +829,7 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   @Override
   public McpSchema getSchema(OgcApi api) {
     OgcApiDataV2 apiData = api.getData();
-    String cacheKey = getCacheKey(api);
+    String cacheKey = getCacheKey(schemas, api);
 
     if (!schemas.containsKey(cacheKey)) {
       removeOutdated(schemas, apiData.getId(), cacheKey, schema -> {});
@@ -837,15 +851,42 @@ public class McpServerImpl implements McpServer, AppLifeCycle {
   }
 
   // the tools are derived from the API and from values such as the stored queries, which can change
-  // without a change of the API, for example when they are reloaded
-  private String getCacheKey(OgcApi api) {
-    return String.format(
-        "%s/%s/%s",
-        api.getId(),
-        api.getData().getStableHash(),
-        toolSources.stream()
-            .map(source -> String.valueOf(source.getFingerprint(api)))
-            .collect(Collectors.joining(",")));
+  // without a change of the API, for example when they are reloaded; an endpoint that is not
+  // available, for example while its feature provider is starting, has an empty definition, so its
+  // tools are missing; such an incomplete state has its own key and is only used until all
+  // endpoints
+  // are available; the complete state is kept when an endpoint is unavailable later, a call of one
+  // of its tools then reports the error
+  private String getCacheKey(Map<String, ?> cache, OgcApi api) {
+    OgcApiDataV2 apiData = api.getData();
+    String completeKey =
+        String.format(
+            "%s/%s/%s",
+            api.getId(),
+            apiData.getStableHash(),
+            toolSources.stream()
+                .map(source -> String.valueOf(source.getFingerprint(api)))
+                .collect(Collectors.joining(",")));
+
+    if (cache.containsKey(completeKey)) {
+      return completeKey;
+    }
+
+    String unavailable =
+        extensionRegistry.getExtensionsForType(EndpointExtension.class).stream()
+            .filter(
+                endpoint ->
+                    TOOL_BUILDING_BLOCKS.contains(endpoint.getBuildingBlockConfigurationType()))
+            .filter(endpoint -> endpoint.isEnabledForApi(apiData))
+            .filter(
+                endpoint ->
+                    endpoint instanceof ApiExtensionHealth health
+                        && !health.getComposedVolatile(apiData).isAvailable())
+            .map(endpoint -> endpoint.getClass().getSimpleName())
+            .sorted()
+            .collect(Collectors.joining(","));
+
+    return unavailable.isEmpty() ? completeKey : completeKey + "/" + unavailable;
   }
 
   // the server and the schema for a previous state of the API are no longer used
