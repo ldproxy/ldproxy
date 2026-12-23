@@ -307,7 +307,8 @@ public class StoredQueryValidator implements StoredQueryVisitor<List<String>> {
    * properties and type mismatches are reported as errors so a broken stored query is surfaced at
    * startup rather than on first invocation. Unbound parameters in the filter are treated as
    * wildcards by the type checker. Coordinate range checks are left to request time, where the
-   * filterCrs and parameter values are known.
+   * filterCrs and parameter values are known. Without queryables any property is accepted, but
+   * unknown functions are still reported.
    */
   private List<String> validateFilter(Cql2Expression filter, String collectionId) {
     if (apiData.isEmpty() || providers.isEmpty() || cql.isEmpty()) {
@@ -324,12 +325,12 @@ public class StoredQueryValidator implements StoredQueryVisitor<List<String>> {
             .getExtension(QueryablesConfiguration.class)
             .map(qc -> qc.getQueryables(data, collectionData.get(), providers.get()))
             .orElse(Map.of());
-    if (queryables.isEmpty()) {
-      return List.of();
-    }
 
     List<String> errors = new ArrayList<>();
-    List<String> invalidProperties = cql.get().findInvalidProperties(filter, queryables.keySet());
+    List<String> invalidProperties =
+        queryables.isEmpty()
+            ? List.of()
+            : cql.get().findInvalidProperties(filter, queryables.keySet());
     if (!invalidProperties.isEmpty()) {
       errors.add(
           String.format(
