@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.8.4 (24/12/2026)
+#### Fixed bugs
+
+-  various security patches
+---
+
 ## v4.8.3 (22/11/2026)
 #### Fixed bugs
 
