@@ -12,11 +12,13 @@ import de.ii.ogcapi.additional.metadata.domain.AdditionalMetadataConfiguration;
 import de.ii.ogcapi.common.domain.ImmutableLandingPage;
 import de.ii.ogcapi.common.domain.LandingPageExtension;
 import de.ii.ogcapi.common.domain.OgcApiExtent;
+import de.ii.ogcapi.common.domain.OgcApiExtentSpatial;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiMetadata;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
+import de.ii.xtraplatform.crs.domain.BoundingBox;
 import de.ii.xtraplatform.web.domain.URICustomizer;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -63,7 +65,13 @@ public class MetadataOnLandingPage implements LandingPageExtension {
               externalDocumentation ->
                   landingPageBuilder.putExtensions("externalDocs", externalDocumentation));
 
-      OgcApiExtent.of(api.getSpatialExtent(), api.getTemporalExtent())
+      List<BoundingBox> bboxes =
+          OgcApiExtentSpatial.withClusters(api.getSpatialExtent(), api.getSpatialExtentClusters());
+      OgcApiExtent.ofSpatial(
+              bboxes.isEmpty()
+                  ? Optional.empty()
+                  : Optional.of(OgcApiExtentSpatial.of(bboxes, Optional.empty())),
+              api.getTemporalExtent())
           .ifPresent(extent -> landingPageBuilder.putExtensions("extent", extent));
 
       api.getItemCount()

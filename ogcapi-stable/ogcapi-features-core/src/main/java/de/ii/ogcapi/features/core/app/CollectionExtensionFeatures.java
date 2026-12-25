@@ -12,6 +12,7 @@ import de.ii.ogcapi.collections.domain.CollectionExtension;
 import de.ii.ogcapi.collections.domain.ImmutableOgcApiCollection;
 import de.ii.ogcapi.collections.domain.ImmutableOgcApiCollection.Builder;
 import de.ii.ogcapi.common.domain.OgcApiExtent;
+import de.ii.ogcapi.common.domain.OgcApiExtentSpatial;
 import de.ii.ogcapi.features.core.domain.FeatureFormatExtension;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreProviders;
@@ -30,6 +31,8 @@ import de.ii.ogcapi.foundation.domain.TemporalExtent;
 import de.ii.xtraplatform.crs.domain.BoundingBox;
 import de.ii.xtraplatform.crs.domain.CrsInfo;
 import de.ii.xtraplatform.crs.domain.CrsTransformerFactory;
+import de.ii.xtraplatform.crs.domain.EpsgCrs;
+import de.ii.xtraplatform.features.domain.FeatureCrs;
 import de.ii.xtraplatform.features.domain.FeatureProvider;
 import de.ii.xtraplatform.features.domain.FeatureSchema;
 import de.ii.xtraplatform.web.domain.URICustomizer;
@@ -209,16 +212,8 @@ public class CollectionExtensionFeatures implements CollectionExtension {
                         || schema.getPrimaryInterval().isPresent())
             .orElse(false);
 
-    Optional<BoundingBox> spatial = api.getSpatialExtent(collectionId);
-    // OGC API - Common - Part 2 requires the extent in the storage CRS, if it is not CRS84
-    Optional<double[]> storageBbox =
-        spatial
-            .filter(bbox -> isSpatial)
-            .flatMap(
-                bbox ->
-                    providers
-                        .getFeatureProvider(apiData, featureType, FeatureProvider::crs)
-                        .flatMap(crs -> storageCrsBbox.of(bbox, crs.getNativeCrs())));
+    Optional<OgcApiExtentSpatial> spatial =
+        isSpatial ? getSpatialExtent(api, featureType) : Optional.empty();
     // data with primary temporal information has a temporal extent, even if it is not known
     Optional<TemporalExtent> temporal =
         api.getTemporalExtent(collectionId)
@@ -227,14 +222,45 @@ public class CollectionExtensionFeatures implements CollectionExtension {
                     isTemporal
                         ? Optional.of(TemporalExtent.of((String) null, null))
                         : Optional.empty());
-    if (isSpatial && isTemporal) {
-      collection.extent(OgcApiExtent.of(spatial, storageBbox, temporal));
-    } else if (isSpatial) {
-      collection.extent(OgcApiExtent.of(spatial, storageBbox, Optional.empty()));
-    } else if (isTemporal) {
-      collection.extent(OgcApiExtent.of(Optional.empty(), temporal));
+    if (isSpatial || isTemporal) {
+      collection.extent(OgcApiExtent.ofSpatial(spatial, isTemporal ? temporal : Optional.empty()));
     }
 
     return collection;
+  }
+
+  private Optional<OgcApiExtentSpatial> getSpatialExtent(
+      OgcApi api, FeatureTypeConfigurationOgcApi featureType) {
+    List<BoundingBox> bboxes =
+        OgcApiExtentSpatial.withClusters(
+            api.getSpatialExtent(featureType.getId()),
+            api.getSpatialExtentClusters(featureType.getId()));
+
+    if (bboxes.isEmpty()) {
+      return Optional.empty();
+    }
+
+    // OGC API - Common - Part 2 requires the extent in the storage CRS, if it is not CRS84
+    Optional<EpsgCrs> storageCrs =
+        providers
+            .getFeatureProvider(api.getData(), featureType, FeatureProvider::crs)
+            .map(FeatureCrs::getNativeCrs);
+    List<double[]> storageBboxes =
+        storageCrs.stream()
+            .flatMap(crs -> bboxes.stream().map(bbox -> storageCrsBbox.of(bbox, crs)))
+            .takeWhile(Optional::isPresent)
+            .flatMap(Optional::stream)
+            .toList();
+
+    // the additional bounding boxes are only useful, if they are complete
+    return Optional.of(
+        OgcApiExtentSpatial.of(
+            bboxes,
+            storageBboxes.isEmpty()
+                ? Optional.empty()
+                : Optional.of(
+                    storageBboxes.size() == bboxes.size()
+                        ? storageBboxes
+                        : storageBboxes.subList(0, 1))));
   }
 }
