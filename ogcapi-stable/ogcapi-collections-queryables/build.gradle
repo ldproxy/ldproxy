@@ -15,4 +15,7 @@ dependencies {
     provided project(":ogcapi-collections")
     provided project(":ogcapi-common")
     provided project(":ogcapi-features-core")
+
+    testProvided 'de.interactive_instruments:xtraplatform-crs'
+    testProvided 'de.interactive_instruments:xtraplatform-geometries'
 }
