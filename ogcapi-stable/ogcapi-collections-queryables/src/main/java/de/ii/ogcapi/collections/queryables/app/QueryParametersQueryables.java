@@ -85,13 +85,8 @@ public class QueryParametersQueryables
       HttpMethods method) {
     if (collectionId.isEmpty()
         || !"/collections/{collectionId}/items".equals(definitionPath)
-        || method != HttpMethods.GET) {
-      return ImmutableList.of();
-    }
-
-    Optional<QueryablesConfiguration> configuration =
-        apiData.getExtension(QueryablesConfiguration.class, collectionId.get());
-    if (!configuration.map(QueryablesConfiguration::provideAsQueryParameters).orElse(true)) {
+        || method != HttpMethods.GET
+        || !isEnabledForApi(apiData, collectionId.get())) {
       return ImmutableList.of();
     }
 
@@ -106,7 +101,8 @@ public class QueryParametersQueryables
       return ImmutableList.of();
     }
 
-    return configuration
+    return apiData
+        .getExtension(QueryablesConfiguration.class, collectionId.get())
         .map(c -> c.getQueryables(apiData, collectionData, featureSchema, providers, true))
         .orElse(ImmutableMap.of())
         .entrySet()
