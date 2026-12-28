@@ -22,4 +22,8 @@ dependencies {
     provided 'de.interactive_instruments:ogcapi-tilematrixsets'
     provided project(':ogcapi-features-gltf')
     provided project(':ogcapi-styles')
+
+    testProvided 'de.interactive_instruments:ogcapi-json'
+    testProvided 'de.interactive_instruments:ogcapi-xml'
+    testProvided 'de.interactive_instruments:xtraplatform-cache'
 }

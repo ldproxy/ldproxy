@@ -111,7 +111,9 @@ public class QueriesHandler3dTilesImpl implements QueriesHandler3dTiles {
                     .ensureTrailingSlash()
                     .toString());
 
-    if (tile3dProviders.getTile3dProvider(apiData, Tile3dProvider::seeding).isPresent()) {
+    // the glTF schema is a resource of the collection, there is none for the dataset
+    if (collectionId.isPresent()
+        && tile3dProviders.getTile3dProvider(apiData, Tile3dProvider::seeding).isPresent()) {
       tileset3d =
           tileset3d.withSchemaUri(
               requestContext
