@@ -63,6 +63,7 @@ import org.slf4j.LoggerFactory;
 public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, FeatureGltf> {
 
   private static final String KHR_MESH_QUANTIZATION = "KHR_mesh_quantization";
+  private static final String KHR_MATERIALS_UNLIT = "KHR_materials_unlit";
   private static final String EXT_STRUCTURAL_METADATA = "EXT_structural_metadata";
   private static final String EXT_MESH_FEATURES = "EXT_mesh_features";
   private static final int INITIAL_SIZE = 1024;
@@ -654,8 +655,11 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
                       .build())
               .doubleSided(
                   transformationContext.getGltfConfiguration().polygonOrientationIsNotGuaranteed())
+              // the images already contain light and shadow
+              .putExtensions(KHR_MATERIALS_UNLIT, ImmutableMap.of())
               .build());
     }
+    builder.addExtensionsUsed(KHR_MATERIALS_UNLIT);
   }
 
   private int getByteStrideIndices() {

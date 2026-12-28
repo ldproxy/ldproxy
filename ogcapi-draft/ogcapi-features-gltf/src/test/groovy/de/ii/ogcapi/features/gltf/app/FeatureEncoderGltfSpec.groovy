@@ -155,6 +155,11 @@ class FeatureEncoderGltfSpec extends Specification {
         !view.has("extensions")
         atlas.width >= 64
 
+        and: "the images are not shaded, the extension is an empty object"
+        material.at("/extensions/KHR_materials_unlit").isObject()
+        gltf.json.get("extensionsUsed")*.asText().contains("KHR_materials_unlit")
+        !gltf.json.get("extensionsRequired")*.asText().contains("KHR_materials_unlit")
+
         and: "each vertex has a position in the image"
         def coordinates = accessor(gltf.json, "TEXCOORD_0")
         coordinates.get("count") == accessor(gltf.json, "POSITION").get("count")
@@ -181,6 +186,8 @@ class FeatureEncoderGltfSpec extends Specification {
         gltf.json.at("/meshes/0/primitives/0/material").asInt() == 0
         accessor(gltf.json, "POSITION").get("count").asInt() == 4
         gltf.json.findValue("TEXCOORD_0") == null
+        gltf.json.findValue("KHR_materials_unlit") == null
+        !gltf.json.get("extensionsUsed")*.asText().contains("KHR_materials_unlit")
 
         where:
         reason                      | options                             | image

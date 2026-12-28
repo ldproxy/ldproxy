@@ -48,7 +48,9 @@ import jakarta.inject.Singleton;
  *     transformed. The values can be large, use the transformation `remove: ALWAYS` for the
  *     additional properties in the other feature encodings.
  *     <p>The images are combined into one image for each model. Surfaces without a texture are
- *     gray.
+ *     gray. Models with textures use the glTF 2.0 extension
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
+ *     because the images already contain light and shadow.
  *     <p>If `withSurfaceType` is also enabled, each surface has the additional property
  *     `hasTexture`. It is `true` for all surfaces of a building, if at least one of them has a
  *     texture in the model. In 3D Tiles, a style can use the property to set colors only for
@@ -87,7 +89,9 @@ import jakarta.inject.Singleton;
  *     zusätzlichen Eigenschaften in den anderen Feature-Kodierungen die Transformation `remove:
  *     ALWAYS`.
  *     <p>Die Bilder werden für jedes Modell zu einem Bild zusammengefasst. Oberflächen ohne Textur
- *     sind grau.
+ *     sind grau. Modelle mit Texturen verwenden die glTF 2.0-Erweiterung
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
+ *     weil die Bilder bereits Licht und Schatten enthalten.
  *     <p>Wenn auch `withSurfaceType` aktiviert ist, hat jede Oberfläche die zusätzliche Eigenschaft
  *     `hasTexture`. Der Wert ist `true` für alle Oberflächen eines Gebäudes, wenn mindestens eine
  *     davon im Modell eine Textur hat. In 3D Tiles kann ein Style die Eigenschaft verwenden, um
@@ -96,12 +100,14 @@ import jakarta.inject.Singleton;
  * @conformanceEn *Features - glTF* implements support for [glTF
  *     2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) with the extensions
  *     [KHR_mesh_quantization](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_mesh_quantization),
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
  *     [EXT_mesh_features](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_mesh_features),
  *     and
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
  * @conformanceDe *Features - glTF* implementiert Unterstützung für [glTF
  *     2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) mit den Erweiterungen
  *     [KHR_mesh_quantization](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_mesh_quantization),
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
  *     [EXT_mesh_features](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_mesh_features),
  *     und
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
