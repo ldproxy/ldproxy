@@ -101,37 +101,11 @@ public interface TriangleMesh {
           ring = (LineString) ring.accept(clampToEllipsoidVisitor.get());
         }
         PositionList posList = ring.getValue();
-        double[] coordinates = posList.getCoordinates();
-        // remove consecutive duplicate points
-        int removed = 0;
-        for (int i = 0; i < posList.getNumPositions() - 1; i++) {
-          boolean done = false;
-          while (!done) {
-            if (coordinates[i * 3] == coordinates[(i + 1) * 3]
-                && coordinates[i * 3 + 1] == coordinates[(i + 1) * 3 + 1]
-                && coordinates[i * 3 + 2] == coordinates[(i + 1) * 3 + 2]) {
-              // remove position i+1
-              if ((posList.getNumPositions() - removed - i - 2) > 0) {
-                System.arraycopy(
-                    coordinates,
-                    (i + 2) * 3,
-                    coordinates,
-                    (i + 1) * 3,
-                    (posList.getNumPositions() - removed - i - 2) * 3);
-              }
-              removed++;
-              break;
-            } else {
-              done = true;
-            }
-          }
-        }
-
-        if (removed > 0) {
+        int[] distinct = getDistinctPositions(posList.getCoordinates());
+        if (distinct.length < posList.getNumPositions()) {
           posList =
               PositionList.of(
-                  posList.getAxes(),
-                  Arrays.copyOf(coordinates, (posList.getNumPositions() - removed) * 3));
+                  posList.getAxes(), selectPositions(posList.getCoordinates(), 3, distinct));
         }
 
         // skip a degenerated or colinear polygon (no area)
@@ -227,10 +201,11 @@ public interface TriangleMesh {
 
         if (withOutline && coords.length > 6) {
           int l = coords.length;
+          int start = (data.size() - l) / 3;
           for (int i = 0; i < l / 3; i++) {
             // also include closing edge
-            outlineIndices.add(i);
-            outlineIndices.add(i < l / 3 - 1 ? i + 1 : 0);
+            outlineIndices.add(start + i);
+            outlineIndices.add(start + (i < l / 3 - 1 ? i + 1 : 0));
           }
         }
 
@@ -285,6 +260,25 @@ public interface TriangleMesh {
     }
 
     return builder.build();
+  }
+
+  /** The positions of a ring without consecutive duplicate points. */
+  private static int[] getDistinctPositions(double[] coordinates) {
+    return IntStream.range(0, coordinates.length / 3)
+        .filter(
+            i ->
+                i == 0
+                    || coordinates[i * 3] != coordinates[(i - 1) * 3]
+                    || coordinates[i * 3 + 1] != coordinates[(i - 1) * 3 + 1]
+                    || coordinates[i * 3 + 2] != coordinates[(i - 1) * 3 + 2])
+        .toArray();
+  }
+
+  private static double[] selectPositions(double[] coordinates, int dimension, int[] positions) {
+    return Arrays.stream(positions)
+        .flatMap(i -> IntStream.range(i * dimension, (i + 1) * dimension))
+        .mapToDouble(i -> coordinates[i])
+        .toArray();
   }
 
   private static List<Integer> triangulateWithJts(
