@@ -58,7 +58,7 @@ import jakarta.inject.Singleton;
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
  * @limitationsEn The following restrictions apply:
  *     <p><code>
- * - Only CityGML buildings and building parts in LoD1 and LoD2 are supported.
+ * - Only CityGML buildings, building parts and building installations in LoD1, LoD2 and LoD3 are supported.
  * - 3D Metadata:
  *   - Only properties of type SCALAR, STRING and ENUM are supported.
  *   - Arrays are not supported.
@@ -67,7 +67,7 @@ import jakarta.inject.Singleton;
  *     </code>
  * @limitationsDe Es gelten die folgenden Einschränkungen:
  *     <p><code>
- * Nur CityGML-Gebäude und Gebäudeteile in LoD1 und LoD2 werden unterstützt.
+ * Nur CityGML-Gebäude, Gebäudeteile und Gebäudeinstallationen in LoD1, LoD2 und LoD3 werden unterstützt.
  * - 3D-Metadaten:
  * - Es werden nur Eigenschaften vom Typ SCALAR, STRING und ENUM unterstützt.
  * - Arrays werden nicht unterstützt.

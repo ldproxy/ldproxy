@@ -28,6 +28,7 @@ import de.ii.xtraplatform.features.domain.FeatureSchema;
 import de.ii.xtraplatform.features.domain.SchemaConstraints;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -176,12 +177,12 @@ public class Metadata3dSchemaCacheImpl implements Metadata3dSchemaCache {
             .name("Semantic Surface Types")
             .valueType(ComponentType.INT8)
             .values(
-                FeatureEncoderGltf.SURFACE_TYPE_ENUMS.entrySet().stream()
+                Arrays.stream(SurfaceType.values())
                     .map(
-                        entry ->
+                        surfaceType ->
                             ImmutableSchemaEnumValue.builder()
-                                .value(entry.getValue())
-                                .name(entry.getKey())
+                                .value(surfaceType.getCode())
+                                .name(surfaceType.getLabel())
                                 .build())
                     .collect(Collectors.toUnmodifiableList()))
             .build());

@@ -232,19 +232,22 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
           MessageFormat.format(
               "No schema for feature type '{0}' was found.", collectionData.getId()));
     } else {
-      boolean atLeastOneLoD = false;
-      if (featureType.getPropertyMap().containsKey("lod1Solid")) {
-        atLeastOneLoD =
-            validateSolid(builder, featureType.getPropertyMap().get("lod1Solid"), "lod1Solid");
-      }
-      if (featureType.getPropertyMap().containsKey("lod2Solid")
-          && validateSolid(builder, featureType.getPropertyMap().get("lod2Solid"), "lod2Solid")) {
-        atLeastOneLoD =
-            validateSurfaces(builder, featureType.getPropertyMap().get("surfaces"), "surfaces");
+      Map<String, FeatureSchema> properties = featureType.getPropertyMap();
+      boolean atLeastOneLoD =
+          properties.containsKey("lod1Solid")
+              && validateSolid(builder, properties.get("lod1Solid"), "lod1Solid");
+      for (String lod : List.of("lod2", "lod3")) {
+        String solid = lod + "Solid";
+        if (properties.containsKey(solid)
+            && validateSolid(builder, properties.get(solid), solid)
+            && validateSurfaces(
+                builder, properties.get("surfaces"), "surfaces", lod + "MultiSurface")) {
+          atLeastOneLoD = true;
+        }
       }
       if (!atLeastOneLoD) {
         builder.addErrors(
-            "The feature type of the API must be a building features of LoD1 or LoD2.");
+            "The feature type of the API must be a building features of LoD1, LoD2 or LoD3.");
       }
     }
   }
@@ -256,12 +259,13 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
             && solid.isSpatial()
             && solid
                 .getGeometryType()
-                .filter(gt -> GeometryType.MULTI_POLYGON.equals(gt))
+                .filter(
+                    gt -> gt == GeometryType.MULTI_POLYGON || gt == GeometryType.POLYHEDRAL_SURFACE)
                 .isPresent();
     if (!valid) {
       builder.addErrors(
           MessageFormat.format(
-              "Feature property '{0}' must be a MULTI_POLYGON with the constraints 'composite' and 'closed'. Found: {1}",
+              "Feature property '{0}' must be a POLYHEDRAL_SURFACE or a MULTI_POLYGON with the constraints 'composite' and 'closed'. Found: {1}",
               propertyName, Objects.nonNull(solid) ? solid.toString() : "null"));
       return false;
     }
@@ -271,32 +275,37 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
     if (!valid) {
       builder.addStrictErrors(
           MessageFormat.format(
-              "Feature property '{0}' must be a MULTI_POLYGON with the constraints 'composite' and 'closed'. Found: {1}",
+              "Feature property '{0}' must be a POLYHEDRAL_SURFACE or a MULTI_POLYGON with the constraints 'composite' and 'closed'. Found: {1}",
               propertyName, solid.toString()));
     }
     return true;
   }
 
   private boolean validateSurfaces(
-      ImmutableValidationResult.Builder builder, FeatureSchema surfaces, String propertyName) {
+      ImmutableValidationResult.Builder builder,
+      FeatureSchema surfaces,
+      String propertyName,
+      String multiSurfaceName) {
     //noinspection ConstantConditions
     boolean valid =
         Objects.nonNull(surfaces)
             && Type.OBJECT_ARRAY.equals(surfaces.getType())
             && surfaces.getPropertyMap().containsKey("surfaceType")
             && Type.STRING.equals(surfaces.getPropertyMap().get("surfaceType").getType())
-            && surfaces.getPropertyMap().containsKey("lod2MultiSurface")
+            && surfaces.getPropertyMap().containsKey(multiSurfaceName)
             && surfaces
                 .getPropertyMap()
-                .get("lod2MultiSurface")
+                .get(multiSurfaceName)
                 .getGeometryType()
                 .filter(gt -> GeometryType.MULTI_POLYGON.equals(gt))
                 .isPresent();
     if (!valid) {
       builder.addErrors(
           MessageFormat.format(
-              "Feature property '{0}' must be an array of objects with the string property 'surfaceType' and the MULTI_POLYGON property 'lod2MultiSurface'. Found: {1}",
-              propertyName, Objects.nonNull(surfaces) ? surfaces.toString() : "null"));
+              "Feature property '{0}' must be an array of objects with the string property 'surfaceType' and the MULTI_POLYGON property '{1}'. Found: {2}",
+              propertyName,
+              multiSurfaceName,
+              Objects.nonNull(surfaces) ? surfaces.toString() : "null"));
       return false;
     }
     return true;

@@ -88,8 +88,10 @@ public class CesiumDataFeatures {
           getGeometries(
               features,
               ImmutableList.of(
+                  "lod3Solid",
                   "lod2Solid",
                   "lod1Solid",
+                  "consistsOfBuildingPart.lod3Solid",
                   "consistsOfBuildingPart.lod2Solid",
                   "consistsOfBuildingPart.lod1Solid"));
       GeometryCollection geom = GeometryCollection.of(geometries);
