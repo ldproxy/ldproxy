@@ -12,12 +12,14 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.google.common.base.Preconditions;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
+import de.ii.ogcapi.foundation.domain.ProfilesConfiguration;
 import de.ii.ogcapi.tiles3d.app.Tiles3dBuildingBlock;
 import de.ii.xtraplatform.docs.JsonDynamicSubType;
 import de.ii.xtraplatform.tiles.domain.SeedingOptions;
 import de.ii.xtraplatform.tiles3d.domain.Tile3dAccess;
 import de.ii.xtraplatform.tiles3d.domain.Tile3dProvider;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -74,7 +76,7 @@ import org.immutables.value.Value;
 @Value.Style(builder = "new", deepImmutablesDetection = true, attributeBuilderDetection = true)
 @JsonDynamicSubType(superType = ExtensionConfiguration.class, id = "TILES3D")
 @JsonDeserialize(builder = ImmutableTiles3dConfiguration.Builder.class)
-public interface Tiles3dConfiguration extends ExtensionConfiguration {
+public interface Tiles3dConfiguration extends ExtensionConfiguration, ProfilesConfiguration {
 
   /**
    * @langEn Specifies the data source for the tiles, see [Tile
@@ -317,6 +319,21 @@ public interface Tiles3dConfiguration extends ExtensionConfiguration {
   @Nullable
   String getStyle();
 
+  /**
+   * @langEn Change the default version of 3D Tiles. The value is an object where the key is
+   *     `3dtiles` and the value is `3dtiles-v1` or `3dtiles-v2`. If a tileset is not available in
+   *     the version, `3dtiles-v1` is used. See [Versions of 3D Tiles](#versions-of-3d-tiles) for
+   *     details.
+   * @langDe Ändert die Standardversion von 3D Tiles. Der Wert ist ein Objekt mit dem Schlüssel
+   *     `3dtiles` und dem Wert `3dtiles-v1` oder `3dtiles-v2`. Ist ein Tileset in der Version nicht
+   *     verfügbar, wird `3dtiles-v1` verwendet. Für Details siehe [Versionen von 3D
+   *     Tiles](#versionen-von-3d-tiles).
+   * @default { "3dtiles": "3dtiles-v1" }
+   * @since v4.10
+   */
+  @Override
+  Map<String, String> getDefaultProfiles();
+
   @Value.Auxiliary
   @Value.Derived
   @JsonIgnore
@@ -367,6 +384,18 @@ public interface Tiles3dConfiguration extends ExtensionConfiguration {
   @Override
   default Builder getBuilder() {
     return new ImmutableTiles3dConfiguration.Builder();
+  }
+
+  @Override
+  default ExtensionConfiguration mergeInto(ExtensionConfiguration source) {
+    return new ImmutableTiles3dConfiguration.Builder()
+        .from(source)
+        .from(this)
+        .defaultProfiles(
+            ProfilesConfiguration.super
+                .mergeInto((ProfilesConfiguration) source)
+                .getDefaultProfiles())
+        .build();
   }
 
   @Value.Check

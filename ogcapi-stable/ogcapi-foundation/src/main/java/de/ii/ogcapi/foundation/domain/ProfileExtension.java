@@ -26,6 +26,8 @@ import java.util.Set;
  *   <li>Profile sets that are used in format negotiation. All profiles of such a profile set apply
  *       to the same media type / output format class. These profiles may be defined in multiple
  *       modules.
+ *   <li>Profile sets where each profile is a version of the specification of the format, e.g. for
+ *       3D Tiles. The media type may depend on the profile.
  * </ul>
  */
 @AutoMultiBind
@@ -35,7 +37,8 @@ public interface ProfileExtension extends ApiExtension {
     FEATURE,
     SCHEMA_RETURNABLES_AND_RECEIVABLES,
     SCHEMA_QUERYABLES,
-    SCHEMA_SORTABLES;
+    SCHEMA_SORTABLES,
+    TILESET_3D;
 
     public static final Set<ResourceType> ALL_SCHEMAS =
         Set.of(SCHEMA_RETURNABLES_AND_RECEIVABLES, SCHEMA_QUERYABLES, SCHEMA_SORTABLES);
@@ -48,7 +51,8 @@ public interface ProfileExtension extends ApiExtension {
     if (profile.getId().startsWith("val-")
         || profile.getId().startsWith("crs-")
         || profile.getId().startsWith("all-")
-        || profile.getId().startsWith("validation-")) {
+        || profile.getId().startsWith("validation-")
+        || profile.getId().startsWith("3dtiles-")) {
       return String.format("https://def.ldproxy.net/profile/%s", profile.getId());
     }
     return String.format("http://www.opengis.net/def/profile/OGC/0/%s", profile.getId());

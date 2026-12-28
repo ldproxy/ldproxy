@@ -28,6 +28,7 @@ import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiPathParameter;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
+import de.ii.ogcapi.tiles3d.app.QueryParameterProfile3dTiles;
 import de.ii.ogcapi.tiles3d.app.Tiles3dBuildingBlock;
 import de.ii.ogcapi.tiles3d.domain.Format3dTilesTileset;
 import de.ii.ogcapi.tiles3d.domain.ImmutableQueryInputTileset;
@@ -58,8 +59,8 @@ import org.slf4j.LoggerFactory;
 /**
  * @title 3D Tiles Tileset
  * @path collections/{collectionId}/3dtiles
- * @langEn Access a 3D Tiles 1.0 or 1.1 tileset.
- * @langDe Zugriff auf einen Kachelsatz gemäß 3D Tiles 1.0 oder 1.1.
+ * @langEn Access a 3D Tiles 1.0, 1.1 or 2.0 tileset.
+ * @langDe Zugriff auf einen Kachelsatz gemäß 3D Tiles 1.0, 1.1 oder 2.0.
  * @ref:formats {@link de.ii.ogcapi.tiles3d.domain.Format3dTilesTileset}
  */
 @Singleton
@@ -144,7 +145,7 @@ public class Endpoint3dTilesTileset extends EndpointSubCollection
         String operationSummary =
             "retrieve the root 3D Tiles tileset of the feature collection '" + collectionId + "'";
         Optional<String> operationDescription =
-            Optional.of("Access a 3D Tiles 1.0 or 1.1 tileset.");
+            Optional.of("Access a 3D Tiles 1.0, 1.1 or 2.0 tileset.");
         String resourcePath = "/collections/" + collectionId + subSubPath;
         ImmutableOgcApiResourceData.Builder resourceBuilder =
             new ImmutableOgcApiResourceData.Builder()
@@ -198,6 +199,7 @@ public class Endpoint3dTilesTileset extends EndpointSubCollection
     QueryInputTileset queryInput =
         ImmutableQueryInputTileset.builder()
             .from(getGenericQueryInput(api.getData()))
+            .profiles(QueryParameterProfile3dTiles.getRequestedProfiles(requestContext))
             .collectionId(collectionId)
             .build();
 

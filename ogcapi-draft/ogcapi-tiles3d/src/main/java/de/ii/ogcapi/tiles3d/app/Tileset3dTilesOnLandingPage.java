@@ -13,6 +13,7 @@ import de.ii.ogcapi.common.domain.ImmutableLandingPage;
 import de.ii.ogcapi.common.domain.LandingPageExtension;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
+import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.ImmutableLink;
@@ -35,11 +36,14 @@ public class Tileset3dTilesOnLandingPage implements LandingPageExtension {
 
   private final Tile3dProviders tile3dProviders;
   private final I18n i18n;
+  private final ExtensionRegistry extensionRegistry;
 
   @Inject
-  public Tileset3dTilesOnLandingPage(Tile3dProviders tile3dProviders, I18n i18n) {
+  public Tileset3dTilesOnLandingPage(
+      Tile3dProviders tile3dProviders, I18n i18n, ExtensionRegistry extensionRegistry) {
     this.tile3dProviders = tile3dProviders;
     this.i18n = i18n;
+    this.extensionRegistry = extensionRegistry;
   }
 
   @Override
@@ -81,17 +85,16 @@ public class Tileset3dTilesOnLandingPage implements LandingPageExtension {
                       .type("text/html")
                       .title(i18n.get("3dtilesLink", language))
                       .build())
-              .add(
-                  new ImmutableLink.Builder()
-                      .href(uriCustomizerTileset.copy().setParameter("f", "json").toString())
-                      // TODO rel is still unclear
-                      .rel("http://www.opengis.net/def/rel/ogc/0.0/tileset-3dtiles")
-                      // TODO see https://github.com/opengeospatial/ogcapi-3d-geovolumes/issues/13
-                      .type("application/json")
-                      // .type("application/json+3dtiles")
-                      .title(i18n.get("3dtilesLink", language))
-                      .build())
               .build());
+
+      landingPageBuilder.addAllLinks(
+          Profile3dTiles.getLinks(
+              extensionRegistry,
+              api.getData(),
+              Optional.empty(),
+              uriCustomizerTileset,
+              i18n,
+              language));
     }
 
     List<FeatureTypeConfigurationOgcApi> collectionsWithTiles =
