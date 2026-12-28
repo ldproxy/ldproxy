@@ -85,7 +85,6 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
   private final Values<Codelist> codelistStore;
   private final FeaturesCoreValidation featuresCoreValidator;
   private final CrsTransformerFactory crsTransformerFactory;
-  private CrsTransformer toEcef;
   private final URI servicesUri;
   private final Metadata3dSchemaCache schemaCache;
 
@@ -102,7 +101,6 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
     this.codelistStore = valueStore.forType(Codelist.class);
     this.featuresCoreValidator = featuresCoreValidator;
     this.crsTransformerFactory = crsTransformerFactory;
-    this.toEcef = null;
     this.servicesUri = servicesContext.getUri();
     this.schemaCache = schemaCache;
   }
@@ -137,18 +135,6 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
 
     ImmutableValidationResult.Builder builder =
         ImmutableValidationResult.builder().mode(apiValidation);
-
-    if (toEcef == null) {
-      toEcef =
-          crsTransformerFactory
-              .getTransformer(OgcCrs.CRS84h, EpsgCrs.of(4978))
-              .orElseGet(
-                  () -> {
-                    builder.addErrors(
-                        "Could not create a CRS transformer from CRS84h to EPSG:4978.");
-                    return null;
-                  });
-    }
 
     // no additional operational checks for now, only validation; we can stop, if no validation is
     // requested
@@ -331,6 +317,16 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
     return true;
   }
 
+  // must not be called during startup, the CRS support may not be available yet
+  private CrsTransformer getTransformerToEcef() {
+    return crsTransformerFactory
+        .getTransformer(OgcCrs.CRS84h, EpsgCrs.of(4978))
+        .orElseThrow(
+            () ->
+                new IllegalStateException(
+                    "Could not create a CRS transformer from CRS84h to EPSG:4978."));
+  }
+
   @Override
   public Optional<FeatureTokenEncoder<?>> getFeatureEncoder(
       FeatureTransformationContext transformationContext, Optional<Locale> language) {
@@ -370,7 +366,7 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
     ImmutableFeatureTransformationContextGltf.Builder builder =
         ImmutableFeatureTransformationContextGltf.builder()
             .from(transformationContext)
-            .crsTransformerCrs84hToEcef(toEcef)
+            .crsTransformerCrs84hToEcef(getTransformerToEcef())
             .schemaUri(schemaUri)
             .gltfSchema(gltfSchema)
             .gltfConfiguration(
