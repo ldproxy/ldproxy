@@ -10,6 +10,7 @@ package de.ii.ogcapi.features.gltf.domain;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.google.common.hash.Funnel;
 import java.util.List;
+import java.util.Map;
 import org.immutables.value.Value;
 
 @Value.Immutable
@@ -23,9 +24,12 @@ public interface PbrMetallicRoughness {
         from.getBaseColorFactor().forEach(into::putFloat);
         into.putFloat(from.getMetallicFactor());
         into.putFloat(from.getRoughnessFactor());
+        from.getBaseColorTexture().values().forEach(into::putInt);
       };
 
   List<Float> getBaseColorFactor();
+
+  Map<String, Integer> getBaseColorTexture();
 
   Float getMetallicFactor();
 

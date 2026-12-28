@@ -11,6 +11,7 @@ import com.google.common.collect.ImmutableMap;
 import de.ii.ogcapi.features.core.domain.FeatureTransformationContext;
 import de.ii.ogcapi.features.gltf.domain.SchemaProperty.Type;
 import de.ii.xtraplatform.crs.domain.CrsTransformer;
+import de.ii.xtraplatform.tiles3d.domain.Tile3dGenerationOptions;
 import de.ii.xtraplatform.tiles3d.domain.spec.Property.OffsetType;
 import java.net.URI;
 import java.util.AbstractMap.SimpleEntry;
@@ -23,6 +24,19 @@ import org.immutables.value.Value;
 public abstract class FeatureTransformationContextGltf implements FeatureTransformationContext {
 
   public abstract boolean getClampToEllipsoid();
+
+  /** The maximum width and height of the texture image, 0 if there are no textures. */
+  @Value.Default
+  public int getTextureSize() {
+    return getGltfConfiguration().writeTextures()
+        ? Tile3dGenerationOptions.DEFAULT_TEXTURE_SIZE
+        : 0;
+  }
+
+  @Value.Derived
+  public boolean hasTextures() {
+    return getGltfConfiguration().writeTextures() && getTextureSize() > 0;
+  }
 
   public abstract CrsTransformer getCrsTransformerCrs84hToEcef();
 

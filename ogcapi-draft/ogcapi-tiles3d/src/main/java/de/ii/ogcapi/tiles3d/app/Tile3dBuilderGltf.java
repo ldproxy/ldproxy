@@ -14,6 +14,8 @@ import de.ii.ogcapi.collections.domain.EndpointSubCollection;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreQueriesHandler.Query;
 import de.ii.ogcapi.features.core.domain.ImmutableQueryInputFeatures;
+import de.ii.ogcapi.features.gltf.domain.GltfConfiguration;
+import de.ii.ogcapi.features.gltf.domain.GltfTextureProperties;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ApiRequestContext;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
@@ -116,12 +118,20 @@ public class Tile3dBuilderGltf implements Tile3dBuilder {
             boundingBox.getXmax(),
             boundingBox.getYmax());
 
+    boolean withTextures =
+        tileset.getContentTextureSize(tile3dCoordinates.getLevel()) > 0
+            && api.getData()
+                .getExtension(GltfConfiguration.class, collectionId)
+                .filter(GltfConfiguration::writeTextures)
+                .isPresent();
+
     FeatureQuery featureQuery =
         getQuery(
             featureProvider,
             tileset.getFeatureType().orElse(tileset.getId()),
             boundingBox,
-            exclusionPolygon);
+            exclusionPolygon,
+            withTextures);
 
     Response response =
         getContent(
@@ -161,7 +171,12 @@ public class Tile3dBuilderGltf implements Tile3dBuilder {
 
     ApiRequestContext requestContextGltf =
         getFeaturesRequestContext(
-            api, collectionId, tileset.shouldClampToEllipsoid(), bboxString, contentFilterString);
+            api,
+            collectionId,
+            tileset.shouldClampToEllipsoid(),
+            tileset.getContentTextureSize(level),
+            bboxString,
+            contentFilterString);
 
     return queriesHandlerFeatures.handle(Query.FEATURES, queryInput, requestContextGltf);
   }
@@ -183,9 +198,20 @@ public class Tile3dBuilderGltf implements Tile3dBuilder {
       FeatureProvider provider,
       String featureType,
       BoundingBox bbox,
-      Optional<Polygon> exclusionPolygon) {
+      Optional<Polygon> exclusionPolygon,
+      boolean withTextures) {
+    List<String> fields =
+        withTextures
+            ? List.of()
+            : provider
+                .info()
+                .getSchema(featureType)
+                .map(GltfTextureProperties::getOtherProperties)
+                .orElse(List.of());
+
     return ImmutableFeatureQuery.builder()
         .type(featureType)
+        .fields(fields.isEmpty() ? List.of("*") : fields)
         .crs(OgcCrs.CRS84h)
         .limit(MAX_FEATURES_PER_TILE)
         .filter(
@@ -219,6 +245,7 @@ public class Tile3dBuilderGltf implements Tile3dBuilder {
       OgcApi api,
       String collectionId,
       boolean clampToEllipsoid,
+      int textureSize,
       String bboxString,
       String contentFilterString) {
     List<OgcApiQueryParameter> knownParameters =
@@ -246,7 +273,9 @@ public class Tile3dBuilderGltf implements Tile3dBuilder {
             "filter",
             contentFilterString,
             "clampToEllipsoid",
-            String.valueOf(clampToEllipsoid));
+            String.valueOf(clampToEllipsoid),
+            "textureSize",
+            String.valueOf(textureSize));
     QueryParameterSet queryParameterSet =
         QueryParameterSet.of(knownParameters, actualParameters)
             .evaluate(api, api.getData().getCollectionData(collectionId));

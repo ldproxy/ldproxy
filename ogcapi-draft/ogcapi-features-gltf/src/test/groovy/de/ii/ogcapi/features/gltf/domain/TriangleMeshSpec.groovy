@@ -53,8 +53,29 @@ class TriangleMeshSpec extends Specification {
         edges == [shell, hole].collectMany { ring -> ring.collate(2, 1, false)*.toSet() } as Set
     }
 
+    def "each vertex has the texture coordinates of its point"() {
+        given: "a polygon that is skipped, a polygon with a repeated point and a hole that is skipped"
+        def line = [A, B, A, A]
+        def ring = [A, A, B, C, D, A]
+        def hole = [[2d, 2d, 0d], [4d, 2d, 0d], [2d, 2d, 0d], [2d, 2d, 0d]]
+        def polygons = [polygon(Axes.XYZ, [line]), polygon(Axes.XYZ, [ring, hole])]
+        def textures = [[line], [ring, hole]].collect { rings ->
+            polygon(Axes.XY, rings.collect { r -> r.collect { [it[0] / 10, 1 - it[1] / 10] } })
+        }
+
+        when:
+        def mesh = TriangleMesh.of(PolyhedralSurface.of(polygons), textures, 0d, false, true, true, 0, Optional.empty(), "test")
+
+        then:
+        mesh.getVertices().collate(3) == [A, B, C, D, A]
+        mesh.getTextureCoordinates().collate(2) == mesh.getVertices().collate(3).collect { [it[0] / 10, 1 - it[1] / 10] }
+    }
+
+    static Polygon polygon(Axes axes, List<List<List<Double>>> rings) {
+        Polygon.of(rings.collect { PositionList.of(axes, it.flatten() as double[]) })
+    }
+
     static TriangleMesh mesh(List<List<List<Double>>> rings) {
-        def polygon = Polygon.of(rings.collect { PositionList.of(Axes.XYZ, it.flatten() as double[]) })
-        TriangleMesh.of(PolyhedralSurface.of([polygon]), 0d, false, true, true, 0, Optional.empty(), "test")
+        TriangleMesh.of(PolyhedralSurface.of([polygon(Axes.XYZ, rings)]), [], 0d, false, true, true, 0, Optional.empty(), "test")
     }
 }

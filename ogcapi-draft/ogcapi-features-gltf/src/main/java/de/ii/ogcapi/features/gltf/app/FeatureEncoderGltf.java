@@ -18,12 +18,15 @@ import de.ii.ogcapi.features.gltf.domain.ImmutableAccessor;
 import de.ii.ogcapi.features.gltf.domain.ImmutableAssetMetadata;
 import de.ii.ogcapi.features.gltf.domain.ImmutableAttributes;
 import de.ii.ogcapi.features.gltf.domain.ImmutableGltfAsset;
+import de.ii.ogcapi.features.gltf.domain.ImmutableImage;
 import de.ii.ogcapi.features.gltf.domain.ImmutableMaterial;
 import de.ii.ogcapi.features.gltf.domain.ImmutableMesh;
 import de.ii.ogcapi.features.gltf.domain.ImmutableNode;
 import de.ii.ogcapi.features.gltf.domain.ImmutablePbrMetallicRoughness;
 import de.ii.ogcapi.features.gltf.domain.ImmutablePrimitive;
+import de.ii.ogcapi.features.gltf.domain.ImmutableSampler;
 import de.ii.ogcapi.features.gltf.domain.ImmutableScene;
+import de.ii.ogcapi.features.gltf.domain.ImmutableTexture;
 import de.ii.ogcapi.features.gltf.domain.SchemaEnum;
 import de.ii.ogcapi.features.gltf.domain.SchemaProperty;
 import de.ii.ogcapi.features.gltf.domain.SchemaProperty.ComponentType;
@@ -42,6 +45,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -62,11 +68,13 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static final int INITIAL_SIZE = 1024;
   private static final int WARNING_THRESHOLD_FEATURES_PER_FILE = 5000;
   private static final int MATERIAL = 0;
+  private static final String NO_TEXTURE = "";
   private static final String FEATURE_ID = "_featureId";
   private static final String INDICES = "_indices";
   private static final String VERTICES = "_vertices";
   private static final String NORMALS = "_normals";
   private static final String OUTLINE = "_outline";
+  private static final String TEXTURE_COORDINATES = "_textureCoordinates";
   private static final String PROPERTY_PREFIX = "_p_";
   private static final int BUFFER_VIEW_NORMALS = 2;
   private static final int BUFFER_VIEW_INDICES = 0;
@@ -78,6 +86,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static final String GML_ID = "gml_id";
   private static final String ID = "id";
   static final String SURFACE_TYPE = "surfaceType";
+  static final String HAS_TEXTURE = "hasTexture";
 
   private static final int ARRAY_BUFFER = 34_962;
   private static final int ELEMENT_ARRAY_BUFFER = 34_963;
@@ -89,6 +98,10 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static final int UNSIGNED_INT = 5125;
   private static final int FLOAT = 5126;
   private static final int TRIANGLES = 4;
+  private static final int LINEAR = 9729;
+  private static final int LINEAR_MIPMAP_LINEAR = 9987;
+  private static final int CLAMP_TO_EDGE = 33_071;
+  private static final double MAX_UNSIGNED_SHORT = 65_535d;
   public static final String CESIUM_PRIMITIVE_OUTLINE = "CESIUM_primitive_outline";
 
   private static final double[] NO_OFFSET = {0d, 0d, 0d};
@@ -176,7 +189,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     // a mesh surface is a set of polygon patches with an optional semantic surface type;
     // split the solid (in case of a building) or the solids (in case of building parts)
     // into mesh surfaces
-    MeshSurfaceList surfaces = MeshSurfaceList.of(feature);
+    MeshSurfaceList surfaces = MeshSurfaceList.of(feature, transformationContext.hasTextures());
 
     if (!surfaces.isEmpty()) {
       try {
@@ -361,6 +374,12 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       buffers.put(OUTLINE, new ByteArrayOutputStream(getByteStrideOutline() * INITIAL_SIZE));
       currentBufferViewOffsets.put(OUTLINE, 0);
     }
+    if (transformationContext.hasTextures()) {
+      buffers.put(
+          TEXTURE_COORDINATES,
+          new ByteArrayOutputStream(getByteStrideTextureCoordinates() * INITIAL_SIZE));
+      currentBufferViewOffsets.put(TEXTURE_COORDINATES, 0);
+    }
     transformationContext
         .getProperties()
         .forEach(
@@ -474,6 +493,17 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
           OptionalInt.of(ELEMENT_ARRAY_BUFFER),
           Mode.INDICES);
     }
+    if (!state.getTextureAtlases().isEmpty()) {
+      binaryBuffer.addMeshData(
+          buffers.get(TEXTURE_COORDINATES),
+          getByteStrideTextureCoordinates(),
+          OptionalInt.of(ARRAY_BUFFER),
+          Mode.ATTRIBUTES);
+    }
+
+    if (transformationContext.getProperties().containsKey(HAS_TEXTURE)) {
+      buffers.get(PROPERTY_PREFIX + HAS_TEXTURE).writeBytes(getHasTexture(state));
+    }
 
     buffers.forEach(
         (bufferName, buffer) -> {
@@ -489,6 +519,13 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
             }
           }
         });
+
+    List<Integer> images = new ArrayList<>();
+    for (TextureAtlas atlas : state.getTextureAtlases()) {
+      ByteArrayOutputStream image = new ByteArrayOutputStream(atlas.getContent().length);
+      image.writeBytes(atlas.getContent());
+      images.add(binaryBuffer.add(image, OptionalInt.empty()));
+    }
 
     // without features, there is no mesh and buffer views must not be empty
     if (!binaryBuffer.isEmpty()) {
@@ -529,6 +566,8 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
             .doubleSided(
                 transformationContext.getGltfConfiguration().polygonOrientationIsNotGuaranteed())
             .build());
+
+    addTextures(images);
 
     ImmutablePropertyTable.Builder propertyTableBuilder =
         ImmutablePropertyTable.builder()
@@ -583,6 +622,42 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     builder.build().writeGltfBinary(binaryBuffer.getData(), outputStream);
   }
 
+  /** Each image has its own material, in addition to the material without a texture. */
+  private void addTextures(List<Integer> bufferViews) {
+    if (bufferViews.isEmpty()) {
+      return;
+    }
+
+    builder.addSamplers(
+        ImmutableSampler.builder()
+            .magFilter(LINEAR)
+            .minFilter(LINEAR_MIPMAP_LINEAR)
+            .wrapS(CLAMP_TO_EDGE)
+            .wrapT(CLAMP_TO_EDGE)
+            .build());
+
+    for (int i = 0; i < bufferViews.size(); i++) {
+      builder.addImages(
+          ImmutableImage.builder()
+              .bufferView(bufferViews.get(i))
+              .mimeType(TextureAtlas.MEDIA_TYPE)
+              .build());
+      builder.addTextures(ImmutableTexture.builder().sampler(0).source(i).build());
+      builder.addMaterials(
+          ImmutableMaterial.builder()
+              .pbrMetallicRoughness(
+                  ImmutablePbrMetallicRoughness.builder()
+                      .baseColorFactor(ImmutableList.of(1.0f, 1.0f, 1.0f, 1.0f))
+                      .putBaseColorTexture("index", i)
+                      .metallicFactor(0.0f)
+                      .roughnessFactor(1.0f)
+                      .build())
+              .doubleSided(
+                  transformationContext.getGltfConfiguration().polygonOrientationIsNotGuaranteed())
+              .build());
+    }
+  }
+
   private int getByteStrideIndices() {
     return 2;
   }
@@ -597,6 +672,10 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
 
   private int getByteStrideOutline() {
     return getByteStrideIndices();
+  }
+
+  private int getByteStrideTextureCoordinates() {
+    return 4;
   }
 
   private int getByteStrideFeatureId() {
@@ -619,8 +698,11 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     List<Integer> indices = new ArrayList<>();
     List<Integer> featureIds = new ArrayList<>();
     List<Integer> outline = new ArrayList<>();
+    List<Double> textureCoordinates = new ArrayList<>();
+    List<String> textureIds = new ArrayList<>();
     int indexCount = state.getIndexCount();
     int surfaceCount = state.getSurfaceCount();
+    final int firstSurface = state.getNextFeatureId();
 
     Map<String, ByteArrayOutputStream> buffers = state.getBuffers();
 
@@ -633,6 +715,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       TriangleMesh triangleMesh =
           TriangleMesh.of(
               surface.getGeometry(),
+              surface.getTextureCoordinates(),
               minMax[0][2],
               context.getClampToEllipsoid(),
               context.getGltfConfiguration().writeNormals(),
@@ -652,10 +735,19 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       vertices.addAll(triangleMesh.getVertices());
       normals.addAll(triangleMesh.getNormals());
       outline.addAll(triangleMesh.getOutlineIndices());
+      if (context.hasTextures()) {
+        String texture = surface.getTexture().orElse(NO_TEXTURE);
+        textureIds.addAll(Collections.nCopies(vertexCountSurface, texture));
+        textureCoordinates.addAll(
+            NO_TEXTURE.equals(texture)
+                ? Collections.nCopies(vertexCountSurface * 2, 0d)
+                : triangleMesh.getTextureCoordinates());
+      }
 
       final int nextFeatureId = state.getNextFeatureId() + 1;
       IntStream.range(0, vertexCountSurface).forEach(i -> featureIds.add(nextFeatureId - 1));
       state.setNextFeatureId(nextFeatureId);
+      state.addFirstSurfaces(firstSurface);
 
       if (withSurfaceType && context.getProperties().containsKey(SURFACE_TYPE)) {
         ByteArrayOutputStream buffer = buffers.get(PROPERTY_PREFIX + SURFACE_TYPE);
@@ -667,7 +759,8 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
           .forEach(
               (key, value) -> {
                 try {
-                  if (!SURFACE_TYPE.equals(key)) {
+                  // the properties of the surface are not properties of the feature
+                  if (!SURFACE_TYPE.equals(key) && !HAS_TEXTURE.equals(key)) {
                     writeProperty(
                         buffers.get(PROPERTY_PREFIX + key),
                         buffers.get(PROPERTY_PREFIX + key + STRING_OFFSET),
@@ -722,6 +815,13 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       state.addAllIndices(indices);
       state.addAllFeatureIds(featureIds);
       state.addAllOutline(outline);
+      if (context.hasTextures()) {
+        state.addAllTextureCoordinates(textureCoordinates);
+        state.addAllTextureIds(textureIds);
+        MeshSurfaceList.getTextures(feature).entrySet().stream()
+            .filter(texture -> textureIds.contains(texture.getKey()))
+            .forEach(texture -> state.putTextures(texture.getKey(), texture.getValue()));
+      }
       state.setIndexCount(indexCount);
       state.setSurfaceCount(surfaceCount);
 
@@ -766,6 +866,10 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       }
     }
 
+    Optional<TextureAtlas> atlas = TextureAtlas.of(state.getTextures(), context.getTextureSize());
+
+    atlas.ifPresent(textures -> addTexturedBuildings(state, textures));
+
     // use the values that will be written, to identify the vertices that are identical
     VertexWelder welder =
         new VertexWelder(
@@ -773,7 +877,8 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
             quantizeMesh
                 ? toOutputValues(state.getNormals(), NO_OFFSET, SCALE_NORMALS, true)
                 : toOutputValues(state.getNormals(), NO_OFFSET, NO_SCALE, false),
-            state.getFeatureIds());
+            state.getFeatureIds(),
+            atlas.map(textures -> getAtlasPositions(state, textures)).orElse(List.of()));
     List<Integer> indices = welder.weld(state.getIndices());
     List<Integer> outline = welder.weld(state.getOutline());
     List<Double> vertices = welder.getVertices();
@@ -1034,6 +1139,31 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       currentBufferViewOffsets.put(OUTLINE, buffers.get(OUTLINE).size());
     }
 
+    int material = MATERIAL;
+    if (atlas.isPresent()) {
+      // write texture coordinates and add accessor
+      buffer = buffers.get(TEXTURE_COORDINATES);
+      for (Double v : welder.getTextureCoordinates()) {
+        buffer.write(GltfAsset.intToLittleEndianShort(v.intValue()));
+      }
+
+      builder.addAccessors(
+          ImmutableAccessor.builder()
+              .bufferView(nextBufferView)
+              .byteOffset(currentBufferViewOffsets.get(TEXTURE_COORDINATES))
+              .componentType(UNSIGNED_SHORT)
+              .normalized(true)
+              .count(vertexCount)
+              .type("VEC2")
+              .build());
+      attributesBuilder.texCoord0(nextAccessorId++);
+      state.setNextAccessorId(nextAccessorId);
+      currentBufferViewOffsets.put(TEXTURE_COORDINATES, buffer.size());
+
+      state.addTextureAtlases(atlas.get());
+      material = MATERIAL + state.getTextureAtlases().size();
+    }
+
     // add mesh and node for the feature
     Builder<Map<String, Object>> featureIdsBuilder = ImmutableList.builder();
     if (!context.getProperties().isEmpty()) {
@@ -1057,7 +1187,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
                     .attributes(attributesBuilder.build())
                     .mode(TRIANGLES)
                     .indices(accessorIdIndices)
-                    .material(MATERIAL)
+                    .material(material)
                     .extensions(extensionsBuilder.build())
                     .build())
             .build());
@@ -1078,6 +1208,9 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     state.setIndices(new ArrayList<>());
     state.setFeatureIds(new ArrayList<>());
     state.setOutline(new ArrayList<>());
+    state.setTextureCoordinates(new ArrayList<>());
+    state.setTextureIds(new ArrayList<>());
+    state.setTextures(new HashMap<>());
     state.setVertices(new ArrayList<>());
     state.setIndexCount(0);
     state.setSurfaceCount(0);
@@ -1086,6 +1219,40 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static void putIndexStride(ModifiableStateGltf state, String buffer, int componentType) {
     int stride = componentType == UNSIGNED_BYTE ? 1 : componentType == UNSIGNED_SHORT ? 2 : 4;
     state.putIndexStrides(buffer, stride);
+  }
+
+  /** Only images in the atlas are textures, images may be missing or invalid. */
+  private static void addTexturedBuildings(ModifiableStateGltf state, TextureAtlas atlas) {
+    for (int n = 0; n < state.getTextureIds().size(); n++) {
+      if (atlas.contains(state.getTextureIds().get(n))) {
+        state.addTexturedBuildings(state.getFirstSurfaces().get(state.getFeatureIds().get(n)));
+      }
+    }
+  }
+
+  /** One bit for each surface, true for all surfaces of a building with a texture. */
+  private static byte[] getHasTexture(ModifiableStateGltf state) {
+    int count = state.getFirstSurfaces().size();
+    BitSet bits = new BitSet(count);
+    IntStream.range(0, count)
+        .filter(n -> state.getTexturedBuildings().contains(state.getFirstSurfaces().get(n)))
+        .forEach(bits::set);
+    return Arrays.copyOf(bits.toByteArray(), (count + Byte.SIZE - 1) / Byte.SIZE);
+  }
+
+  /** The position of each vertex in the combined image, as unsigned shorts. */
+  private static List<Double> getAtlasPositions(ModifiableStateGltf state, TextureAtlas atlas) {
+    List<Double> positions = new ArrayList<>(state.getTextureCoordinates().size());
+    for (int n = 0; n < state.getTextureIds().size(); n++) {
+      double[] position =
+          atlas.getPosition(
+              state.getTextureIds().get(n),
+              state.getTextureCoordinates().get(n * 2),
+              state.getTextureCoordinates().get(n * 2 + 1));
+      positions.add((double) Math.round(position[0] * MAX_UNSIGNED_SHORT));
+      positions.add((double) Math.round(position[1] * MAX_UNSIGNED_SHORT));
+    }
+    return positions;
   }
 
   private static List<Double> toOutputValues(

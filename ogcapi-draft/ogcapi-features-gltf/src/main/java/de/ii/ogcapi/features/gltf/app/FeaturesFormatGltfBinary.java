@@ -16,6 +16,7 @@ import de.ii.ogcapi.features.core.domain.FeaturesCoreValidation;
 import de.ii.ogcapi.features.gltf.domain.GltfConfiguration;
 import de.ii.ogcapi.features.gltf.domain.GltfQueryParameter;
 import de.ii.ogcapi.features.gltf.domain.GltfSchema;
+import de.ii.ogcapi.features.gltf.domain.GltfTextureProperties;
 import de.ii.ogcapi.features.gltf.domain.ImmutableFeatureTransformationContextGltf;
 import de.ii.ogcapi.features.gltf.domain.Metadata3dSchemaCache;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
@@ -232,6 +233,19 @@ public class FeaturesFormatGltfBinary extends FeatureFormatExtension {
           MessageFormat.format(
               "No schema for feature type '{0}' was found.", collectionData.getId()));
     } else {
+      if (collectionData
+          .getExtension(GltfConfiguration.class)
+          .filter(GltfConfiguration::writeTextures)
+          .isPresent()) {
+        GltfTextureProperties.validate(featureType)
+            .ifPresent(
+                message ->
+                    builder.addErrors(
+                        MessageFormat.format(
+                            "''withTextures'' is enabled in the GLTF building block, but the feature type does not support textures. {0}",
+                            message)));
+      }
+
       Map<String, FeatureSchema> properties = featureType.getPropertyMap();
       boolean atLeastOneLoD =
           properties.containsKey("lod1Solid")

@@ -27,3 +27,9 @@ dependencies {
     testProvided 'de.interactive_instruments:xtraplatform-cache'
     testProvided 'de.interactive_instruments:xtraplatform-web'
 }
+
+moduleInfo {
+    requires = [
+            'java.desktop'
+    ]
+}

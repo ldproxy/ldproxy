@@ -209,6 +209,23 @@ public interface GltfConfiguration
   }
 
   /**
+   * @langEn If `true`, the images and texture coordinates of the features are included in the
+   *     model. See [Textures](#textures) for the feature properties that are required.
+   * @langDe Wenn `true`, werden die Bilder und Texturkoordinaten der Features in das Modell
+   *     aufgenommen. Siehe [Texturen](#texturen) für die benötigten Feature-Eigenschaften.
+   * @default false
+   * @since v4.10
+   */
+  @Nullable
+  Boolean getWithTextures();
+
+  @Value.Derived
+  @JsonIgnore
+  default boolean writeTextures() {
+    return Boolean.TRUE.equals(getWithTextures());
+  }
+
+  /**
    * @langEn If the data is flattened and the feature schema includes arrays, `maxMultiplicity`
    *     properties will be created for each array property. If an instance has more values in an
    *     array, only the first values are included in the data.

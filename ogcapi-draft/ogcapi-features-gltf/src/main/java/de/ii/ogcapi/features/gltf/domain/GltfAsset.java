@@ -65,6 +65,9 @@ public interface GltfAsset {
         from.getBuffers().forEach(v -> Buffer.FUNNEL.funnel(v, into));
         from.getBufferViews().forEach(v -> BufferView.FUNNEL.funnel(v, into));
         from.getMaterials().forEach(v -> Material.FUNNEL.funnel(v, into));
+        from.getTextures().forEach(v -> Texture.FUNNEL.funnel(v, into));
+        from.getImages().forEach(v -> Image.FUNNEL.funnel(v, into));
+        from.getSamplers().forEach(v -> Sampler.FUNNEL.funnel(v, into));
         from.getExtensions().forEach((key, value) -> into.putString(key, StandardCharsets.UTF_8));
         from.getExtras().forEach((key, value) -> into.putString(key, StandardCharsets.UTF_8));
         from.getExtensionsRequired().forEach(v -> into.putString(v, StandardCharsets.UTF_8));
@@ -118,6 +121,12 @@ public interface GltfAsset {
   List<BufferView> getBufferViews();
 
   List<Material> getMaterials();
+
+  List<Texture> getTextures();
+
+  List<Image> getImages();
+
+  List<Sampler> getSamplers();
 
   Map<String, Object> getExtensions();
 

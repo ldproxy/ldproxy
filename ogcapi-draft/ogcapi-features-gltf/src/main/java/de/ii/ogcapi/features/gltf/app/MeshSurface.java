@@ -8,7 +8,9 @@
 package de.ii.ogcapi.features.gltf.app;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import de.ii.xtraplatform.geometries.domain.Polygon;
 import de.ii.xtraplatform.geometries.domain.PolyhedralSurface;
+import java.util.List;
 import java.util.Optional;
 import org.immutables.value.Value;
 
@@ -20,6 +22,14 @@ interface MeshSurface {
   PolyhedralSurface getGeometry();
 
   Optional<String> getSurfaceType();
+
+  /** The image for the surface. */
+  Optional<String> getTexture();
+
+  /**
+   * The positions in the image, empty or with the same polygons, rings and points as the geometry.
+   */
+  List<Polygon> getTextureCoordinates();
 
   static MeshSurface of(PolyhedralSurface geometry) {
     return ImmutableMeshSurface.builder().geometry(geometry).build();

@@ -21,12 +21,14 @@ import de.ii.ogcapi.foundation.domain.ImmutableOgcApiDataV2
 import de.ii.xtraplatform.crs.domain.CrsTransformer
 import de.ii.xtraplatform.features.domain.PropertyBase
 import de.ii.xtraplatform.geometries.domain.Axes
+import de.ii.xtraplatform.geometries.domain.MultiPolygon
 import de.ii.xtraplatform.geometries.domain.Polygon
 import de.ii.xtraplatform.geometries.domain.PolyhedralSurface
 import de.ii.xtraplatform.geometries.domain.PositionList
 import spock.lang.Shared
 import spock.lang.Specification
 
+import javax.imageio.ImageIO
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -133,6 +135,101 @@ class FeatureEncoderGltfSpec extends Specification {
         compression << [MeshCompression.NONE, MeshCompression.MESHOPT]
     }
 
+    def "textures are combined into one image"() {
+        when:
+        def gltf = encode([withTextures: true, meshCompression: compression], [0d, 0d, 0d], null, [
+                texturedBuilding("1", TextureAtlasSpec.image(64, 64), 0d),
+                texturedBuilding("2", TextureAtlasSpec.image(20, 30), 20d)])
+        def material = gltf.json.get("materials").get(gltf.json.at("/meshes/0/primitives/0/material").asInt())
+        def texture = gltf.json.get("textures").get(material.at("/pbrMetallicRoughness/baseColorTexture/index").asInt())
+        def image = gltf.json.get("images").get(texture.get("source").asInt())
+        def view = gltf.json.get("bufferViews").get(image.get("bufferView").asInt())
+        def start = view.get("byteOffset").asInt()
+        def atlas = ImageIO.read(new ByteArrayInputStream(gltf.bin, start, view.get("byteLength").asInt()))
+
+        then:
+        gltf.json.get("images").size() == 1
+        gltf.json.get("samplers").size() == 1
+        image.get("mimeType").asText() == "image/jpeg"
+        view.get("buffer").asInt() == 0
+        !view.has("extensions")
+        atlas.width >= 64
+
+        and: "each vertex has a position in the image"
+        def coordinates = accessor(gltf.json, "TEXCOORD_0")
+        coordinates.get("count") == accessor(gltf.json, "POSITION").get("count")
+        coordinates.get("type").asText() == "VEC2"
+        coordinates.get("componentType").asInt() == 5123
+        coordinates.get("normalized").asBoolean()
+        def coordinatesView = gltf.json.get("bufferViews").get(coordinates.get("bufferView").asInt())
+        coordinatesView.get("byteLength").asInt() == coordinates.get("count").asInt() * 4
+        coordinatesView.get("byteStride").asInt() == 4
+        coordinatesView.has("extensions") == (compression == MeshCompression.MESHOPT)
+
+        where:
+        compression << [MeshCompression.NONE, MeshCompression.MESHOPT]
+    }
+
+    def "there are no textures, if #reason"() {
+        when:
+        def gltf = encode(options, [0d, 0d, 0d], null, [texturedBuilding("1", image, 0d)])
+
+        then:
+        !gltf.json.has("images")
+        !gltf.json.has("textures")
+        gltf.json.get("materials").size() == 1
+        gltf.json.at("/meshes/0/primitives/0/material").asInt() == 0
+        accessor(gltf.json, "POSITION").get("count").asInt() == 4
+        gltf.json.findValue("TEXCOORD_0") == null
+
+        where:
+        reason                      | options                             | image
+        "the option is not enabled" | [:]                                 | TextureAtlasSpec.image(8, 8)
+        "the size is zero"          | [withTextures: true, textureSize: 0] | TextureAtlasSpec.image(8, 8)
+        "the image is invalid"      | [withTextures: true]                | "invalid".bytes
+    }
+
+    def "the surfaces of buildings with a texture are marked: #reason"() {
+        given: "more than eight surfaces, only some images are valid"
+        def buildings = (0..9).collect {
+            texturedBuilding("" + it, it in [0, 3, 9] ? TextureAtlasSpec.image(8, 8) : "invalid".bytes, 20d * it)
+        }
+
+        when:
+        def values = hasTexture(encode([withTextures: true, hasTexture: true] + options, [0d, 0d, 0d], null, buildings))
+
+        then:
+        values.size() == 10
+        values.findIndexValues { it } == expected
+
+        where:
+        reason                     | options          || expected
+        "only valid images"        | [:]              || [0, 3, 9]
+        "a model without textures" | [textureSize: 0] || []
+    }
+
+    def "surfaces without a texture are marked, if the building has another surface with a texture"() {
+        given:
+        def image = TextureAtlasSpec.image(8, 8)
+        def buildings = [
+                texturedBuilding("1", image, 0d, true),
+                texturedBuilding("2", "invalid".bytes, 20d, true),
+                texturedBuilding("3", image, 40d)]
+
+        expect:
+        hasTexture(encode([withTextures: true, hasTexture: true], [0d, 0d, 0d], null, buildings)) == [true, true, false, false, true]
+    }
+
+    /** the values are bits, starting with the least significant bit of the first byte */
+    static List<Boolean> hasTexture(Map<String, Object> gltf) {
+        def table = gltf.json.at("/extensions/EXT_structural_metadata/propertyTables/0")
+        def view = gltf.json.get("bufferViews").get(table.at("/properties/hasTexture/values").asInt())
+        def start = view.get("byteOffset").asInt()
+        def count = table.get("count").asInt()
+        assert view.get("byteLength").asInt() == Math.ceil(count / 8) as int
+        (0..<count).collect { ((gltf.bin[start + it.intdiv(8)] >> (it % 8)) & 1) == 1 }
+    }
+
     static JsonNode accessor(JsonNode json, String attribute) {
         json.get("accessors").get(json.at("/meshes/0/primitives/0/attributes/" + attribute).asInt())
     }
@@ -141,27 +238,34 @@ class FeatureEncoderGltfSpec extends Specification {
         Math.abs(actual - expected) < 0.001d
     }
 
-    Map<String, Object> encode(Map<String, Object> options, List<Double> origin, Integer features = null) {
+    Map<String, Object> encode(Map<String, Object> options, List<Double> origin, Integer features = null, List<FeatureGltf> buildings = null) {
         def configuration = new ImmutableGltfConfiguration.Builder()
                 .enabled(true)
                 .meshQuantization(options.getOrDefault("meshQuantization", true) as Boolean)
                 .meshCompression(options.getOrDefault("meshCompression", MeshCompression.NONE) as MeshCompression)
                 .withNormals(true)
                 .withOutline(true)
+                .withTextures(options.getOrDefault("withTextures", false) as Boolean)
                 .build()
+        def schemaClass = ImmutableSchemaClass.builder()
+                .putProperties("height", ImmutableSchemaProperty.builder()
+                        .type(Type.SCALAR)
+                        .componentType(ComponentType.FLOAT32)
+                        .build())
+        if (options.hasTexture) {
+            schemaClass.putProperties("hasTexture", ImmutableSchemaProperty.builder().type(Type.BOOLEAN).build())
+        }
         def schema = ImmutableGltfSchema.builder()
                 .id("schema")
-                .putClasses("building", ImmutableSchemaClass.builder()
-                        .putProperties("height", ImmutableSchemaProperty.builder()
-                                .type(Type.SCALAR)
-                                .componentType(ComponentType.FLOAT32)
-                                .build())
-                        .build())
+                .putClasses("building", schemaClass.build())
                 .build()
         CrsTransformer transformer = Stub() {
             transform(*_) >> { double[] coordinates, int count, int dimension -> coordinates }
         }
+        def size = options.getOrDefault("textureSize", 4096) as Integer
         FeatureTransformationContextGltf context = Stub() {
+            getTextureSize() >> size
+            hasTextures() >> (configuration.writeTextures() && size > 0)
             getGltfConfiguration() >> configuration
             getGltfSchema() >> schema
             getProperties() >> schema.getClasses().get("building").getProperties()
@@ -179,7 +283,9 @@ class FeatureEncoderGltfSpec extends Specification {
         encoder.init({ bytes -> out.writeBytes(bytes) })
 
         encoder.onStart(null)
-        if (features == null) {
+        if (buildings != null) {
+            buildings.each { encoder.onFeature(it) }
+        } else if (features == null) {
             encoder.onFeature(building([square(origin, 0d), square(origin, 10d)]))
         } else {
             features.times { encoder.onFeature(building([square(origin, 20d * it)])) }
@@ -201,6 +307,33 @@ class FeatureEncoderGltfSpec extends Specification {
                 .geometry(PolyhedralSurface.of(polygons))
         def feature = ModifiableFeatureGltf.create()
         feature.addProperties(solid)
+        feature
+    }
+
+    static FeatureGltf texturedBuilding(String id, byte[] image, double dx, boolean withOtherSurface = false) {
+        def value = { List<String> path, String value ->
+            ModifiablePropertyGltf.create().type(PropertyBase.Type.VALUE).propertyPath(path).value(value)
+        }
+        def geometry = { String name, Polygon polygon ->
+            ModifiablePropertyGltf.create().type(PropertyBase.Type.GEOMETRY)
+                    .propertyPath(["surfaces", name]).geometry(MultiPolygon.of([polygon]))
+        }
+        def positions = PositionList.of(Axes.XY, [0, 0, 1, 0, 1, 1, 0, 1, 0, 0] as double[])
+        def surface = ModifiablePropertyGltf.create().type(PropertyBase.Type.OBJECT).propertyPath(["surfaces"])
+                .addNestedProperties(value(["surfaces", "textureId"], id))
+                .addNestedProperties(geometry("lod3MultiSurface", square([0d, 0d, 0d], dx)))
+                .addNestedProperties(geometry("lod3TextureCoordinates", Polygon.of([positions])))
+        def otherSurface = ModifiablePropertyGltf.create().type(PropertyBase.Type.OBJECT).propertyPath(["surfaces"])
+                .addNestedProperties(geometry("lod3MultiSurface", square([0d, 0d, 5d], dx)))
+        def texture = ModifiablePropertyGltf.create().type(PropertyBase.Type.OBJECT).propertyPath(["textures"])
+                .addNestedProperties(value(["textures", "id"], id))
+                .addNestedProperties(value(["textures", "image"], image.encodeBase64().toString()))
+        def feature = ModifiableFeatureGltf.create()
+        [surfaces: withOtherSurface ? [surface, otherSurface] : [surface], textures: [texture]].each { name, objects ->
+            def array = ModifiablePropertyGltf.create().type(PropertyBase.Type.ARRAY).propertyPath([name])
+            objects.each { array.addNestedProperties(it) }
+            feature.addProperties(array)
+        }
         feature
     }
 

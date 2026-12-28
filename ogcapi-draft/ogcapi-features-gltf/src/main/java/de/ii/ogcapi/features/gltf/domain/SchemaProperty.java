@@ -46,7 +46,7 @@ public interface SchemaProperty {
     FLOAT64
   }
 
-  EnumSet<Type> SUPPORTED_TYPES = EnumSet.of(Type.SCALAR, Type.STRING, Type.ENUM);
+  EnumSet<Type> SUPPORTED_TYPES = EnumSet.of(Type.SCALAR, Type.STRING, Type.ENUM, Type.BOOLEAN);
 
   @SuppressWarnings("UnstableApiUsage")
   Funnel<SchemaProperty> FUNNEL =
@@ -74,7 +74,7 @@ public interface SchemaProperty {
   default void check() {
     Preconditions.checkState(
         SUPPORTED_TYPES.contains(getType()),
-        "Currently only SCALAR, STRING and ENUM types are supported. Found: %s.",
+        "Currently only SCALAR, STRING, ENUM and BOOLEAN types are supported. Found: %s.",
         getType().name());
   }
 }
