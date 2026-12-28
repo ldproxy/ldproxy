@@ -84,6 +84,32 @@ public interface GltfConfiguration
     return Boolean.TRUE.equals(getMeshQuantization());
   }
 
+  enum MeshCompression {
+    NONE,
+    MESHOPT
+  }
+
+  /**
+   * @langEn The compression of the mesh data. `MESHOPT` uses the glTF 2.0 extension
+   *     [EXT_meshopt_compression](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_meshopt_compression).
+   *     Clients have to support the extension to display the model. With `NONE` the mesh data is
+   *     not compressed.
+   * @langDe Die Komprimierung der Mesh-Daten. `MESHOPT` verwendet die glTF 2.0 Erweiterung
+   *     [EXT_meshopt_compression](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_meshopt_compression).
+   *     Clients müssen die Erweiterung unterstützen, um das Modell darzustellen. Bei `NONE` werden
+   *     die Mesh-Daten nicht komprimiert.
+   * @default NONE
+   * @since v4.10
+   */
+  @Nullable
+  MeshCompression getMeshCompression();
+
+  @Value.Derived
+  @JsonIgnore
+  default boolean useMeshoptCompression() {
+    return getMeshCompression() == MeshCompression.MESHOPT;
+  }
+
   /**
    * @langEn If `true`, the normals are computed for every vertex.
    * @langDe Wenn `true`, werden die Normalen für jeden Punkt berechnet.

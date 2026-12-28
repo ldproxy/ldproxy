@@ -10,6 +10,7 @@ package de.ii.ogcapi.features.gltf.app;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableList.Builder;
 import com.google.common.collect.ImmutableMap;
+import de.ii.ogcapi.features.gltf.app.BinaryBuffer.Mode;
 import de.ii.ogcapi.features.gltf.domain.FeatureTransformationContextGltf;
 import de.ii.ogcapi.features.gltf.domain.GltfAsset;
 import de.ii.ogcapi.features.gltf.domain.GltfConfiguration;
@@ -32,8 +33,6 @@ import de.ii.ogcapi.foundation.domain.ApiMetadata;
 import de.ii.xtraplatform.base.domain.LogContext.MARKER;
 import de.ii.xtraplatform.features.domain.FeatureObjectEncoder;
 import de.ii.xtraplatform.streams.domain.OutputStreamToByteConsumer;
-import de.ii.xtraplatform.tiles3d.domain.spec.ImmutableBuffer;
-import de.ii.xtraplatform.tiles3d.domain.spec.ImmutableBufferView;
 import de.ii.xtraplatform.tiles3d.domain.spec.ImmutableProperty;
 import de.ii.xtraplatform.tiles3d.domain.spec.ImmutablePropertyTable;
 import de.ii.xtraplatform.tiles3d.domain.spec.Property.OffsetType;
@@ -47,11 +46,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,6 +90,13 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static final int FLOAT = 5126;
   private static final int TRIANGLES = 4;
   public static final String CESIUM_PRIMITIVE_OUTLINE = "CESIUM_primitive_outline";
+
+  private static final double[] NO_OFFSET = {0d, 0d, 0d};
+  private static final double[] NO_SCALE = {1d, 1d, 1d};
+  // scale normals to BYTE
+  private static final double[] SCALE_NORMALS = {
+    1d / GltfAsset.MAX_BYTE, 1d / GltfAsset.MAX_BYTE, 1d / GltfAsset.MAX_BYTE
+  };
 
   private final FeatureTransformationContextGltf transformationContext;
   private final OutputStream outputStream;
@@ -434,105 +439,61 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
 
     Map<String, ByteArrayOutputStream> buffers = state.getBuffers();
     Map<String, Integer> bufferViews = new HashMap<>();
+    GltfConfiguration configuration = transformationContext.getGltfConfiguration();
+    BinaryBuffer binaryBuffer = new BinaryBuffer(configuration.useMeshoptCompression());
 
-    int offset = 0;
-    int size = buffers.get(INDICES).size();
-    builder.addBufferViews(
-        ImmutableBufferView.builder()
-            .buffer(0)
-            .byteLength(size)
-            .byteOffset(offset)
-            .target(ELEMENT_ARRAY_BUFFER)
-            .build());
-    offset += size;
-
-    size = buffers.get(VERTICES).size();
-    builder.addBufferViews(
-        ImmutableBufferView.builder()
-            .buffer(0)
-            .byteLength(size)
-            .byteOffset(offset)
-            .byteStride(getByteStrideVertices())
-            .target(ARRAY_BUFFER)
-            .build());
-    offset += size;
-
-    int nextBufferViewId = 2;
-    if (transformationContext.getGltfConfiguration().writeNormals()) {
-      size = buffers.get(NORMALS).size();
-      builder.addBufferViews(
-          ImmutableBufferView.builder()
-              .buffer(0)
-              .byteLength(size)
-              .byteOffset(offset)
-              .byteStride(getByteStrideNormals())
-              .target(ARRAY_BUFFER)
-              .build());
-      offset += size;
-      nextBufferViewId++;
+    binaryBuffer.addMeshData(
+        buffers.get(INDICES),
+        state.getIndexStrides().getOrDefault(INDICES, getByteStrideIndices()),
+        OptionalInt.of(ELEMENT_ARRAY_BUFFER),
+        Mode.TRIANGLES);
+    binaryBuffer.addMeshData(
+        buffers.get(VERTICES),
+        getByteStrideVertices(),
+        OptionalInt.of(ARRAY_BUFFER),
+        Mode.ATTRIBUTES);
+    if (configuration.writeNormals()) {
+      binaryBuffer.addMeshData(
+          buffers.get(NORMALS),
+          getByteStrideNormals(),
+          OptionalInt.of(ARRAY_BUFFER),
+          Mode.ATTRIBUTES);
     }
-
     if (!transformationContext.getProperties().isEmpty()) {
-      size = buffers.get(FEATURE_ID).size();
-      builder.addBufferViews(
-          ImmutableBufferView.builder()
-              .buffer(0)
-              .byteLength(size)
-              .byteOffset(offset)
-              // each *element* must align to 4-byte boundaries; UNSIGNED_INT is not allowed
-              .byteStride(getByteStrideFeatureId())
-              .build());
-      offset += size;
-      nextBufferViewId++;
+      // each *element* must align to 4-byte boundaries; UNSIGNED_INT is not allowed
+      binaryBuffer.addMeshData(
+          buffers.get(FEATURE_ID),
+          getByteStrideFeatureId(),
+          OptionalInt.of(ARRAY_BUFFER),
+          Mode.ATTRIBUTES);
+    }
+    if (configuration.writeOutline()) {
+      binaryBuffer.addMeshData(
+          buffers.get(OUTLINE),
+          state.getIndexStrides().getOrDefault(OUTLINE, getByteStrideOutline()),
+          OptionalInt.of(ELEMENT_ARRAY_BUFFER),
+          Mode.INDICES);
     }
 
-    if (transformationContext.getGltfConfiguration().writeOutline()) {
-      size = buffers.get(OUTLINE).size();
-      builder.addBufferViews(
-          ImmutableBufferView.builder()
-              .buffer(0)
-              .byteLength(size)
-              .byteOffset(offset)
-              .target(ELEMENT_ARRAY_BUFFER)
-              .build());
-      offset += size;
-      nextBufferViewId++;
-    }
-
-    for (Map.Entry<String, ByteArrayOutputStream> entry : buffers.entrySet()) {
-      String bufferName = entry.getKey();
-      if (bufferName.startsWith(PROPERTY_PREFIX) && !bufferName.endsWith(STRING_OFFSET)) {
-        ByteArrayOutputStream buffer = entry.getValue();
-        size = buffer.size();
-        if (size > 0) {
-          builder.addBufferViews(
-              ImmutableBufferView.builder()
-                  .buffer(0)
-                  .byteLength(size)
-                  .byteOffset(offset)
-                  .target(ELEMENT_ARRAY_BUFFER)
-                  .build());
-          offset += size;
-          bufferViews.put(bufferName, nextBufferViewId++);
-          ByteArrayOutputStream stringOffsetBuffer = buffers.get(bufferName + STRING_OFFSET);
-          if (Objects.nonNull(stringOffsetBuffer)) {
-            size = stringOffsetBuffer.size();
-            builder.addBufferViews(
-                ImmutableBufferView.builder()
-                    .buffer(0)
-                    .byteLength(size)
-                    .byteOffset(offset)
-                    .target(ELEMENT_ARRAY_BUFFER)
-                    .build());
-            offset += size;
-            bufferViews.put(bufferName + STRING_OFFSET, nextBufferViewId++);
+    buffers.forEach(
+        (bufferName, buffer) -> {
+          if (bufferName.startsWith(PROPERTY_PREFIX)
+              && !bufferName.endsWith(STRING_OFFSET)
+              && buffer.size() > 0) {
+            bufferViews.put(bufferName, binaryBuffer.add(buffer, OptionalInt.empty()));
+            ByteArrayOutputStream stringOffsetBuffer = buffers.get(bufferName + STRING_OFFSET);
+            if (Objects.nonNull(stringOffsetBuffer)) {
+              bufferViews.put(
+                  bufferName + STRING_OFFSET,
+                  binaryBuffer.add(stringOffsetBuffer, OptionalInt.empty()));
+            }
           }
-        }
-      }
-    }
+        });
 
-    if (offset > 0) {
-      builder.addBuffers(ImmutableBuffer.builder().byteLength(offset).build());
+    // without features, there is no mesh and buffer views must not be empty
+    if (!binaryBuffer.isEmpty()) {
+      builder.addAllBufferViews(binaryBuffer.getBufferViews());
+      builder.addAllBuffers(binaryBuffer.getBuffers());
       builder.addNodes(
           ImmutableNode.builder()
               .children(nodes)
@@ -541,6 +502,11 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
               .build());
       builder.addScenes(
           ImmutableScene.builder().nodes(ImmutableList.of(state.getNextNodeId())).build());
+    }
+
+    if (binaryBuffer.isCompressed()) {
+      builder.addExtensionsUsed(BinaryBuffer.EXT_MESHOPT_COMPRESSION);
+      builder.addExtensionsRequired(BinaryBuffer.EXT_MESHOPT_COMPRESSION);
     }
 
     if (transformationContext.getGltfConfiguration().useMeshQuantization()) {
@@ -614,26 +580,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       }
     }
 
-    Builder<ByteArrayOutputStream> bufferList =
-        ImmutableList.<ByteArrayOutputStream>builder()
-            .add(buffers.get(INDICES))
-            .add(buffers.get(VERTICES));
-    if (transformationContext.getGltfConfiguration().writeNormals()) {
-      bufferList.add(buffers.get(NORMALS));
-    }
-    if (!transformationContext.getProperties().isEmpty()) {
-      bufferList.add(buffers.get(FEATURE_ID));
-    }
-    if (transformationContext.getGltfConfiguration().writeOutline()) {
-      bufferList.add(buffers.get(OUTLINE));
-    }
-    bufferList.addAll(
-        bufferViews.entrySet().stream()
-            .sorted(Comparator.comparingInt(Entry::getValue))
-            .map(entry -> buffers.get(entry.getKey()))
-            .collect(Collectors.toUnmodifiableList()));
-
-    builder.build().writeGltfBinary(bufferList.build(), outputStream);
+    builder.build().writeGltfBinary(binaryBuffer.getData(), outputStream);
   }
 
   private int getByteStrideIndices() {
@@ -798,25 +745,53 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
 
     Map<String, ByteArrayOutputStream> buffers = state.getBuffers();
     Map<String, Integer> currentBufferViewOffsets = state.getCurrentBufferViewOffsets();
-    List<Double> vertices = state.getVertices();
-    List<Double> normals = state.getNormals();
-    List<Integer> indices = state.getIndices();
-    List<Integer> featureIds = state.getFeatureIds();
-    List<Integer> outline = state.getOutline();
     int surfaceCount = state.getSurfaceCount();
 
-    if (indices.isEmpty()) {
+    if (state.getIndices().isEmpty()) {
       return;
     }
 
+    // vertices are ECEF coordinates, compute center and translate the center as the origin
+    final boolean quantizeMesh = context.getGltfConfiguration().useMeshQuantization();
+    final double[] origin = new double[3];
+    final double[] scale = {1d, 1d, 1d};
+    List<Double> min = getMin(state.getVertices());
+    List<Double> max = getMax(state.getVertices());
+    for (int axis = 0; axis < 3; axis++) {
+      origin[axis] = (min.get(axis) + max.get(axis)) / 2.0;
+      double maxAbs = max.get(axis) - origin[axis];
+      if (quantizeMesh && maxAbs > 0) {
+        // scale vertices to SHORT
+        scale[axis] = maxAbs / GltfAsset.MAX_SHORT;
+      }
+    }
+
+    // use the values that will be written, to identify the vertices that are identical
+    VertexWelder welder =
+        new VertexWelder(
+            toOutputValues(state.getVertices(), origin, scale, quantizeMesh),
+            quantizeMesh
+                ? toOutputValues(state.getNormals(), NO_OFFSET, SCALE_NORMALS, true)
+                : toOutputValues(state.getNormals(), NO_OFFSET, NO_SCALE, false),
+            state.getFeatureIds());
+    List<Integer> indices = welder.weld(state.getIndices());
+    List<Integer> outline = welder.weld(state.getOutline());
+    List<Double> vertices = welder.getVertices();
+    List<Double> normals = welder.getNormals();
+    List<Integer> featureIds = welder.getFeatureIds();
+    int vertexCount = featureIds.size();
+
+    // compressed indices must have 2 or 4 bytes
+    boolean compress = context.getGltfConfiguration().useMeshoptCompression();
     int componentType;
-    if (indices.size() <= Byte.MAX_VALUE - Byte.MIN_VALUE) {
+    if (!compress && vertexCount <= Byte.MAX_VALUE - Byte.MIN_VALUE) {
       componentType = UNSIGNED_BYTE;
-    } else if (indices.size() <= Short.MAX_VALUE - Short.MIN_VALUE) {
+    } else if (vertexCount <= Short.MAX_VALUE - Short.MIN_VALUE) {
       componentType = UNSIGNED_SHORT;
     } else {
       componentType = UNSIGNED_INT;
     }
+    putIndexStride(state, INDICES, componentType);
 
     // write indices and add accessor
     ByteArrayOutputStream buffer = buffers.get(INDICES);
@@ -854,7 +829,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
             .build());
 
     // pad for alignment, all offsets must be divisible by 4
-    while (buffers.get(INDICES).size() % 4 > 0) {
+    while (!compress && buffers.get(INDICES).size() % 4 > 0) {
       buffers.get(INDICES).write(GltfAsset.BIN_PADDING);
     }
 
@@ -864,48 +839,10 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
 
     currentBufferViewOffsets.put(INDICES, buffer.size());
 
-    // prepare vertices and add accessor
-
-    // vertices are ECEF coordinates, compute center and translate the center as the origin
-    double[] min = new double[] {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
-    double[] max = new double[] {Double.MIN_VALUE, Double.MIN_VALUE, Double.MIN_VALUE};
-    for (int n = 0; n < vertices.size() / 3; n++) {
-      min[0] = Math.min(min[0], vertices.get(n * 3));
-      min[1] = Math.min(min[1], vertices.get(n * 3 + 1));
-      min[2] = Math.min(min[2], vertices.get(n * 3 + 2));
-      max[0] = Math.max(max[0], vertices.get(n * 3));
-      max[1] = Math.max(max[1], vertices.get(n * 3 + 1));
-      max[2] = Math.max(max[2], vertices.get(n * 3 + 2));
-    }
-    double[] origin =
-        new double[] {(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0, (min[2] + max[2]) / 2.0};
-
-    for (int n = 0; n < vertices.size() / 3; n++) {
-      vertices.set(n * 3, vertices.get(n * 3) - origin[0]);
-      vertices.set(n * 3 + 1, vertices.get(n * 3 + 1) - origin[1]);
-      vertices.set(n * 3 + 2, vertices.get(n * 3 + 2) - origin[2]);
-    }
-
-    final double[] scale;
-    final boolean quantizeMesh = context.getGltfConfiguration().useMeshQuantization();
+    // write vertices and add accessor
+    buffer = buffers.get(VERTICES);
     if (quantizeMesh) {
-      // scale vertices to SHORT
-      double[] maxAbs = {0d, 0d, 0d};
-      for (int n = 0; n < vertices.size(); n++) {
-        if (Math.abs(vertices.get(n)) > maxAbs[n % 3]) {
-          maxAbs[n % 3] = Math.abs(vertices.get(n));
-        }
-      }
-      scale = IntStream.range(0, 3).mapToDouble(n -> maxAbs[n] / GltfAsset.MAX_SHORT).toArray();
-
-      for (int n = 0; n < vertices.size() / 3; n++) {
-        vertices.set(n * 3, vertices.get(n * 3) / scale[0]);
-        vertices.set(n * 3 + 1, vertices.get(n * 3 + 1) / scale[1]);
-        vertices.set(n * 3 + 2, vertices.get(n * 3 + 2) / scale[2]);
-      }
-
-      buffer = buffers.get(VERTICES);
-      for (int n = 0; n < vertices.size() / 3; n++) {
+      for (int n = 0; n < vertexCount; n++) {
         buffer.write(GltfAsset.doubleToLittleEndianShort(vertices.get(n * 3)));
         buffer.write(GltfAsset.doubleToLittleEndianShort(vertices.get(n * 3 + 1)));
         buffer.write(GltfAsset.doubleToLittleEndianShort(vertices.get(n * 3 + 2)));
@@ -914,10 +851,8 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
         buffer.write(GltfAsset.BIN_PADDING);
       }
     } else {
-      scale = new double[] {1d, 1d, 1d};
-
       for (Double v : vertices) {
-        buffers.get(VERTICES).write(GltfAsset.doubleToLittleEndianFloat(v));
+        buffer.write(GltfAsset.doubleToLittleEndianFloat(v));
       }
     }
 
@@ -955,13 +890,6 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
       // write normals and add accessor
       buffer = buffers.get(NORMALS);
       if (quantizeMesh) {
-        // scale normals to BYTE
-        for (int n = 0; n < normals.size() / 3; n++) {
-          normals.set(n * 3, normals.get(n * 3) * GltfAsset.MAX_BYTE);
-          normals.set(n * 3 + 1, normals.get(n * 3 + 1) * GltfAsset.MAX_BYTE);
-          normals.set(n * 3 + 2, normals.get(n * 3 + 2) * GltfAsset.MAX_BYTE);
-        }
-
         for (int n = 0; n < normals.size() / 3; n++) {
           buffer.write(GltfAsset.doubleToLittleEndianByte(normals.get(n * 3)));
           buffer.write(GltfAsset.doubleToLittleEndianByte(normals.get(n * 3 + 1)));
@@ -1061,11 +989,12 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     Integer accessorIdOutline = null;
     if (context.getGltfConfiguration().writeOutline()) {
       // write outline edges and add accessor
-      if (indices.size() <= Short.MAX_VALUE - Short.MIN_VALUE) {
+      if (vertexCount <= Short.MAX_VALUE - Short.MIN_VALUE) {
         componentType = UNSIGNED_SHORT;
       } else {
         componentType = UNSIGNED_INT;
       }
+      putIndexStride(state, OUTLINE, componentType);
 
       // write indices and add accessor
       buffer = buffers.get(OUTLINE);
@@ -1096,7 +1025,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
               .build());
 
       // pad for alignment, all offsets must be divisible by 4
-      while (buffers.get(OUTLINE).size() % 4 > 0) {
+      while (!compress && buffers.get(OUTLINE).size() % 4 > 0) {
         buffers.get(OUTLINE).write(GltfAsset.BIN_PADDING);
       }
 
@@ -1152,6 +1081,22 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
     state.setVertices(new ArrayList<>());
     state.setIndexCount(0);
     state.setSurfaceCount(0);
+  }
+
+  private static void putIndexStride(ModifiableStateGltf state, String buffer, int componentType) {
+    int stride = componentType == UNSIGNED_BYTE ? 1 : componentType == UNSIGNED_SHORT ? 2 : 4;
+    state.putIndexStrides(buffer, stride);
+  }
+
+  private static List<Double> toOutputValues(
+      List<Double> values, double[] offset, double[] scale, boolean round) {
+    List<Double> outputValues = new ArrayList<>(values.size());
+    for (int n = 0; n < values.size(); n++) {
+      double value = (values.get(n) - offset[n % 3]) / scale[n % 3];
+      // adding zero avoids different values for 0.0 and -0.0
+      outputValues.add((round ? Math.round(value) : (float) value) + 0d);
+    }
+    return outputValues;
   }
 
   private static List<Double> getMin(List<Double> vertices) {
