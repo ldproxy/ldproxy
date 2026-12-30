@@ -28,6 +28,8 @@ import java.util.Optional;
  *   <li>Profile extensions that are used in format negotiation. All profiles of such a profile
  *       extension apply to the same media type / output format class. These profiles may be defined
  *       in multiple modules.
+ *   <li>Profile extensions where each profile is a version of the specification of the format, e.g.
+ *       for 3D Tiles. The media type may depend on the profile, the profile set has no media type.
  * </ul>
  */
 public abstract class ProfileSet implements ProfileExtension {

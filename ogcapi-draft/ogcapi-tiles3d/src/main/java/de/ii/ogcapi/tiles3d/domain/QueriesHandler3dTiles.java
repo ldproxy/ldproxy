@@ -7,9 +7,11 @@
  */
 package de.ii.ogcapi.tiles3d.domain;
 
+import de.ii.ogcapi.foundation.domain.Profile;
 import de.ii.ogcapi.foundation.domain.QueriesHandler;
 import de.ii.ogcapi.foundation.domain.QueryIdentifier;
 import de.ii.ogcapi.foundation.domain.QueryInput;
+import java.util.List;
 import java.util.Optional;
 import org.immutables.value.Value;
 
@@ -23,6 +25,9 @@ public interface QueriesHandler3dTiles extends QueriesHandler<QueriesHandler3dTi
   @Value.Immutable
   interface QueryInputTileset extends QueryInput {
     Optional<String> getCollectionId();
+
+    /** The requested profiles, empty if the default profile should be used. */
+    List<Profile> getProfiles();
   }
 
   @Value.Immutable

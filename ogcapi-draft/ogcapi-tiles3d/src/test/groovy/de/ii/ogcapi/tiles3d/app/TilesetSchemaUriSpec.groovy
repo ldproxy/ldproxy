@@ -8,10 +8,12 @@
 package de.ii.ogcapi.tiles3d.app
 
 import de.ii.ogcapi.foundation.domain.ApiRequestContext
+import de.ii.ogcapi.foundation.domain.ExtensionRegistry
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi
 import de.ii.ogcapi.foundation.domain.I18n
 import de.ii.ogcapi.foundation.domain.OgcApi
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2
+import de.ii.ogcapi.foundation.domain.QueryParameterSet
 import de.ii.ogcapi.tiles3d.domain.Format3dTilesTileset
 import de.ii.ogcapi.tiles3d.domain.ImmutableQueryInputTileset
 import de.ii.ogcapi.tiles3d.domain.QueriesHandler3dTiles
@@ -66,6 +68,7 @@ class TilesetSchemaUriSpec extends Specification {
         requestContext.getAlternateMediaTypes() >> []
         requestContext.getLanguage() >> Optional.empty()
         requestContext.getRequest() >> Optional.empty()
+        requestContext.getQueryParameterSet() >> QueryParameterSet.of()
 
         Tile3dProviders providers = Stub(Tile3dProviders)
         providers.getTileset3dMetadataOrThrow(_, _ as Optional) >> tileset()
@@ -79,9 +82,22 @@ class TilesetSchemaUriSpec extends Specification {
                 .includeLinkHeader(false)
                 .build()
 
-        return new QueriesHandler3dTilesImpl(i18n, providers)
+        ExtensionRegistry extensionRegistry = Stub(ExtensionRegistry)
+        extensionRegistry.getExtensionsForType(Profile3dTiles) >> [version1(extensionRegistry)]
+
+        return new QueriesHandler3dTilesImpl(extensionRegistry, i18n, providers)
                 .handle(QueriesHandler3dTiles.Query.TILESET, queryInput, requestContext)
                 .entity as Tileset3d
+    }
+
+    private static Profile3dTiles version1(ExtensionRegistry extensionRegistry) {
+        return new Profile3dTilesV1(extensionRegistry) {
+            @Override
+            boolean isEnabledForApi(OgcApiDataV2 apiData) { true }
+
+            @Override
+            boolean isEnabledForApi(OgcApiDataV2 apiData, String collectionId) { true }
+        }
     }
 
     private static Tileset3d tileset() {

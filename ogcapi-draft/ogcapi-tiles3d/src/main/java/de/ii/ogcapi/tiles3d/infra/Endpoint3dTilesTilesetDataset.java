@@ -27,6 +27,7 @@ import de.ii.ogcapi.foundation.domain.ImmutableApiEndpointDefinition;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameter;
+import de.ii.ogcapi.tiles3d.app.QueryParameterProfile3dTiles;
 import de.ii.ogcapi.tiles3d.app.Tiles3dBuildingBlock;
 import de.ii.ogcapi.tiles3d.domain.Format3dTilesTileset;
 import de.ii.ogcapi.tiles3d.domain.ImmutableQueryInputTileset;
@@ -55,8 +56,8 @@ import org.slf4j.LoggerFactory;
 /**
  * @title 3D Tiles Tileset
  * @path 3dtiles
- * @langEn Access a 3D Tiles 1.0 or 1.1 tileset.
- * @langDe Zugriff auf einen Kachelsatz gemäß 3D Tiles 1.0 oder 1.1.
+ * @langEn Access a 3D Tiles 1.0, 1.1 or 2.0 tileset.
+ * @langDe Zugriff auf einen Kachelsatz gemäß 3D Tiles 1.0, 1.1 oder 2.0.
  * @ref:formats {@link de.ii.ogcapi.tiles3d.domain.Format3dTilesTileset}
  */
 @Singleton
@@ -119,7 +120,8 @@ public class Endpoint3dTilesTilesetDataset extends Endpoint
     List<OgcApiQueryParameter> queryParameters =
         getQueryParameters(extensionRegistry, apiData, path);
     String operationSummary = "retrieve the root 3D Tiles tileset of the dataset";
-    Optional<String> operationDescription = Optional.of("Access a 3D Tiles 1.0 or 1.1 tileset.");
+    Optional<String> operationDescription =
+        Optional.of("Access a 3D Tiles 1.0, 1.1 or 2.0 tileset.");
     ImmutableOgcApiResourceData.Builder resourceBuilder =
         new ImmutableOgcApiResourceData.Builder().path(path);
     Map<MediaType, ApiMediaTypeContent> responseContent = getResponseContent(apiData);
@@ -151,7 +153,10 @@ public class Endpoint3dTilesTilesetDataset extends Endpoint
       @Context ApiRequestContext requestContext,
       @Context UriInfo uriInfo) {
     QueryInputTileset queryInput =
-        ImmutableQueryInputTileset.builder().from(getGenericQueryInput(api.getData())).build();
+        ImmutableQueryInputTileset.builder()
+            .from(getGenericQueryInput(api.getData()))
+            .profiles(QueryParameterProfile3dTiles.getRequestedProfiles(requestContext))
+            .build();
 
     return queryHandler.handle(Query.TILESET, queryInput, requestContext);
   }

@@ -23,6 +23,7 @@ import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FormatExtension;
 import de.ii.ogcapi.foundation.domain.HttpMethods;
 import de.ii.ogcapi.foundation.domain.ImmutableApiEndpointDefinition;
+import de.ii.ogcapi.foundation.domain.ImmutableApiOperation;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiPathParameter;
@@ -150,7 +151,15 @@ public class Endpoint3dTilesFiles extends EndpointSubCollection implements ApiEx
                 Tiles3dBuildingBlock.MATURITY,
                 Tiles3dBuildingBlock.SPEC)
             .ifPresent(
-                operation -> resourceBuilder.putOperations(HttpMethods.GET.name(), operation));
+                operation ->
+                    resourceBuilder.putOperations(
+                        HttpMethods.GET.name(),
+                        // Cesium sends the query parameters of the tileset URI also with the
+                        // requests for the files of the tileset
+                        new ImmutableApiOperation.Builder()
+                            .from(operation)
+                            .ignoreUnknownQueryParameters(true)
+                            .build()));
         definitionBuilder.putResources(resourcePath, resourceBuilder.build());
       }
     } else {

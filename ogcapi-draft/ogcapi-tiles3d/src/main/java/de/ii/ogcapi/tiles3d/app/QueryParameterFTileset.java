@@ -49,6 +49,12 @@ public class QueryParameterFTileset extends QueryParameterF {
   }
 
   @Override
+  protected boolean includeFormat(FormatExtension format) {
+    // both JSON formats use the same value, the version is selected with the profile parameter
+    return !(format instanceof Format3dTilesTilesetGltf);
+  }
+
+  @Override
   protected Class<? extends FormatExtension> getFormatClass() {
     return Format3dTilesTileset.class;
   }

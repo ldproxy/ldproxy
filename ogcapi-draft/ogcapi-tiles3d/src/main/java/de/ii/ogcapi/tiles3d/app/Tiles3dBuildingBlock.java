@@ -43,13 +43,38 @@ import java.util.stream.Collectors;
  * @title 3D Tiles
  * @langEn Publish geographic data as 3D Tiles.
  * @langDe Veröffentlichen von Geodaten als 3D Tiles.
- * @scopeEn The building block *3D Tiles* enables publishing of 3D Tiles (1.0 or 1.1) from a [3D
- *     Tiles Provider](../../providers/tile3d/README.md).
+ * @scopeEn The building block *3D Tiles* enables publishing of 3D Tiles (1.0, 1.1 or 2.0) from a
+ *     [3D Tiles Provider](../../providers/tile3d/README.md).
  *     <p>The 3D Tiles can be inspected in a web browser using an integrated Cesium client.
- * @scopeDe Der Baustein *3D Tiles* ermöglicht die Veröffentlichung von 3D Tiles (1.0 oder 1.1) von
- *     einem [3D Tiles Provider](../../providers/tile3d/README.md).
+ *     <p>## Versions of 3D Tiles
+ *     <p>The version of the tileset is selected with the query parameter `profile`: `3dtiles-v1` is
+ *     version 1.0 or 1.1, `3dtiles-v2` is version 2.0. Version 2.0 is available for tilesets of a
+ *     [3D Tiles Provider with the features as source](../../providers/tile3d/README.md). All
+ *     versions use the same tiles.
+ *     <p>Without the parameter, the response is version 1.0 or 1.1. Use `defaultProfiles` to change
+ *     the default. If the "Accept" header of the request excludes the media type of the default
+ *     version, the other version is used. The media type is `application/json` for version 1.0 and
+ *     1.1 and `model/gltf+json` for version 2.0.
+ *     <p>The collection has links to the tileset in each version, for a tileset of the dataset the
+ *     links are on the landing page. The integrated Cesium client uses version 1.0 or 1.1.
+ *     <p>Clients have to support 3D Tiles 2.0, for example CesiumJS from version 1.148.1 on.
+ * @scopeDe Der Baustein *3D Tiles* ermöglicht die Veröffentlichung von 3D Tiles (1.0, 1.1 oder 2.0)
+ *     von einem [3D Tiles Provider](../../providers/tile3d/README.md).
  *     <p>Die 3D-Kacheln können in einem Webbrowser mit Hilfe eines integrierten Cesium-Clients
  *     inspiziert werden.
+ *     <p>## Versionen von 3D Tiles
+ *     <p>Die Version des Tilesets wird mit dem Abfrageparameter `profile` ausgewählt: `3dtiles-v1`
+ *     ist Version 1.0 oder 1.1, `3dtiles-v2` ist Version 2.0. Version 2.0 ist für Tilesets eines
+ *     [3D-Tiles-Providers mit den Features als Quelle](../../providers/tile3d/README.md) verfügbar.
+ *     Alle Versionen verwenden dieselben Kacheln.
+ *     <p>Ohne den Parameter wird Version 1.0 oder 1.1 geliefert. Mit `defaultProfiles` kann der
+ *     Standardwert geändert werden. Schließt der "Accept"-Header der Anfrage den Media-Type der
+ *     Standardversion aus, wird die andere Version verwendet. Der Media-Type ist `application/json`
+ *     für Version 1.0 und 1.1 und `model/gltf+json` für Version 2.0.
+ *     <p>Die Collection hat Links zum Tileset in jeder Version, bei einem Tileset des Datensatzes
+ *     sind die Links auf der Landing Page. Der integrierte Cesium-Client verwendet Version 1.0 oder
+ *     1.1.
+ *     <p>Clients müssen 3D Tiles 2.0 unterstützen, zum Beispiel CesiumJS ab Version 1.148.1.
  * @conformanceEn *3D Tiles* implements support for the draft specification [OGC API - 3D
  *     GeoVolumes](https://docs.ogc.org/DRAFTS/22-029.html).
  * @conformanceDe *3D Tiles* implementiert Unterstützung für den Entwurf von [OGC API - 3D
@@ -58,7 +83,8 @@ import java.util.stream.Collectors;
  * @ref:cfgProperties {@link de.ii.ogcapi.tiles3d.domain.ImmutableTiles3dConfiguration}
  * @ref:endpoints {@link de.ii.ogcapi.tiles3d.infra.Endpoint3dTilesTileset}, {@link
  *     de.ii.ogcapi.tiles3d.infra.Endpoint3dTilesFiles}
- * @ref:queryParameters {@link de.ii.ogcapi.tiles3d.app.QueryParameterFTileset}
+ * @ref:queryParameters {@link de.ii.ogcapi.tiles3d.app.QueryParameterFTileset}, {@link
+ *     de.ii.ogcapi.tiles3d.app.QueryParameterProfile3dTiles}
  * @ref:pathParameters {@link de.ii.ogcapi.tiles3d.app.PathParameterCollectionId3dTiles}, {@link
  *     de.ii.ogcapi.tiles3d.app.PathParameter3dTilesFile}
  */

@@ -15,6 +15,7 @@ import de.ii.ogcapi.common.domain.OgcApiExtent;
 import de.ii.ogcapi.features.core.domain.FeaturesCoreConfiguration;
 import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
+import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
 import de.ii.ogcapi.foundation.domain.I18n;
 import de.ii.ogcapi.foundation.domain.ImmutableLink;
@@ -36,11 +37,14 @@ public class Tileset3dTilesOnCollection implements CollectionExtension {
 
   private final Tile3dProviders tile3dProviders;
   private final I18n i18n;
+  private final ExtensionRegistry extensionRegistry;
 
   @Inject
-  public Tileset3dTilesOnCollection(Tile3dProviders tile3dProviders, I18n i18n) {
+  public Tileset3dTilesOnCollection(
+      Tile3dProviders tile3dProviders, I18n i18n, ExtensionRegistry extensionRegistry) {
     this.tile3dProviders = tile3dProviders;
     this.i18n = i18n;
+    this.extensionRegistry = extensionRegistry;
   }
 
   @Override
@@ -59,12 +63,12 @@ public class Tileset3dTilesOnCollection implements CollectionExtension {
       List<ApiMediaType> alternateMediaTypes,
       Optional<Locale> language) {
     if (isExtensionEnabled(featureTypeConfiguration, getBuildingBlockConfigurationType())) {
-      URICustomizer uriCustomizerTileset = uriCustomizer.copy().ensureNoTrailingSlash();
+      URICustomizer uriCustomizerTileset =
+          uriCustomizer.copy().removeParameters("f").ensureNoTrailingSlash();
       if (isNested) {
         uriCustomizerTileset =
-            uriCustomizerTileset
-                .ensureLastPathSegments(featureTypeConfiguration.getId(), "3dtiles")
-                .removeParameters("f");
+            uriCustomizerTileset.ensureLastPathSegments(
+                featureTypeConfiguration.getId(), "3dtiles");
       } else {
         uriCustomizerTileset = uriCustomizerTileset.ensureLastPathSegment("3dtiles");
       }
@@ -114,17 +118,16 @@ public class Tileset3dTilesOnCollection implements CollectionExtension {
                       .type("text/html")
                       .title(i18n.get("3dtilesLink", language))
                       .build())
-              .add(
-                  new ImmutableLink.Builder()
-                      .href(uriCustomizerTileset.copy().setParameter("f", "json").toString())
-                      // TODO rel is still unclear
-                      .rel("http://www.opengis.net/def/rel/ogc/0.0/tileset-3dtiles")
-                      // TODO see https://github.com/opengeospatial/ogcapi-3d-geovolumes/issues/13
-                      .type("application/json")
-                      // .type("application/json+3dtiles")
-                      .title(i18n.get("3dtilesLink", language))
-                      .build())
               .build());
+
+      collection.addAllLinks(
+          Profile3dTiles.getLinks(
+              extensionRegistry,
+              api.getData(),
+              Optional.of(featureTypeConfiguration.getId()),
+              uriCustomizerTileset,
+              i18n,
+              language));
 
       collection.putExtensions("collectionType", "3d-container");
       // TODO see https://github.com/opengeospatial/ogcapi-3d-geovolumes/issues/12
@@ -134,7 +137,12 @@ public class Tileset3dTilesOnCollection implements CollectionExtension {
           "content",
           ImmutableList.of(
               new ImmutableLink.Builder()
-                  .href(uriCustomizerTileset.copy().setParameter("f", "json").toString())
+                  .href(
+                      uriCustomizerTileset
+                          .copy()
+                          .setParameter("f", "json")
+                          .setParameter("profile", Profile3dTilesV1.ID)
+                          .toString())
                   // TODO rel is still unclear
                   .rel("http://www.opengis.net/def/rel/ogc/0.0/tileset-3dtiles")
                   // TODO see https://github.com/opengeospatial/ogcapi-3d-geovolumes/issues/13
