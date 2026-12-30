@@ -127,6 +127,9 @@ class Tiles3dVersionsSpec extends Specification {
         then:
         versions(builder.build().getLinks()) == expected.collectEntries { v, type -> ["${TILESET}?f=json&profile=${v}".toString(), type] }
 
+        and: "the link to the HTML representation does not have the format of the request"
+        builder.build().getLinks().findAll { it.getType() == "text/html" }*.getHref() == [TILESET]
+
         where:
         uri                                                | isNested | generated || expected
         "http://localhost/api/collections/building?f=json" | false    | true      || [(V1): JSON, (V2): GLTF]

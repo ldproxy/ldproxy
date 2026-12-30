@@ -63,12 +63,12 @@ public class Tileset3dTilesOnCollection implements CollectionExtension {
       List<ApiMediaType> alternateMediaTypes,
       Optional<Locale> language) {
     if (isExtensionEnabled(featureTypeConfiguration, getBuildingBlockConfigurationType())) {
-      URICustomizer uriCustomizerTileset = uriCustomizer.copy().ensureNoTrailingSlash();
+      URICustomizer uriCustomizerTileset =
+          uriCustomizer.copy().removeParameters("f").ensureNoTrailingSlash();
       if (isNested) {
         uriCustomizerTileset =
-            uriCustomizerTileset
-                .ensureLastPathSegments(featureTypeConfiguration.getId(), "3dtiles")
-                .removeParameters("f");
+            uriCustomizerTileset.ensureLastPathSegments(
+                featureTypeConfiguration.getId(), "3dtiles");
       } else {
         uriCustomizerTileset = uriCustomizerTileset.ensureLastPathSegment("3dtiles");
       }
