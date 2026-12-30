@@ -22,11 +22,17 @@ import org.immutables.value.Value;
  * @langEn ### Prerequisites
  *     <p>Theis building block requires that the feature provider includes a type `building`. The
  *     requirements for the type are the same as in the configuration of the [CityJSON
- *     encoding](features_-_cityjson.html#configuration).
+ *     encoding](features_-_cityjson.html#configuration). In addition, buildings can have geometries
+ *     in LoD3 (`lod3Solid` and `lod3MultiSurface` in `surfaces`) and building installations
+ *     (`outerBuildingInstallation`, an array of objects with `surfaces`). For each building, the
+ *     geometry with the highest level of detail is used.
  * @langDe ### Voraussetzungen
  *     <p>Dieser Baustein erfordert, dass der Feature Provider einen Typ "building" enthält. Die
  *     Anforderungen an den Typ sind dieselben wie in der Konfiguration der
- *     [CityJSON-Kodierung](features_-_cityjson.html#konfiguration).
+ *     [CityJSON-Kodierung](features_-_cityjson.html#konfiguration). Zusätzlich können Gebäude
+ *     Geometrien in LoD3 (`lod3Solid` und `lod3MultiSurface` in `surfaces`) und
+ *     Gebäudeinstallationen (`outerBuildingInstallation`, ein Array von Objekten mit `surfaces`)
+ *     haben. Für jedes Gebäude wird die Geometrie mit dem höchsten Detaillierungsgrad verwendet.
  * @examplesAll <code>
  * ```yaml
  * - buildingBlock: GLTF

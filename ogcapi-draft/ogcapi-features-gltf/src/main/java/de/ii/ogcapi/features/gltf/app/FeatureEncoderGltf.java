@@ -75,22 +75,6 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
   private static final int BUFFER_VIEW_VERTICES = 1;
   private static final String STRING_OFFSET = "_string_offset_";
 
-  public static final Map<String, Byte> SURFACE_TYPE_ENUMS =
-      ImmutableMap.<String, Byte>builder()
-          .put("roof", (byte) 0)
-          .put("ground", (byte) 1)
-          .put("wall", (byte) 2)
-          .put("closure", (byte) 3)
-          .put("outer ceiling", (byte) 4)
-          .put("outer floor", (byte) 5)
-          .put("window", (byte) 6)
-          .put("door", (byte) 7)
-          .put("interior wall", (byte) 8)
-          .put("ceiling", (byte) 9)
-          .put("floor", (byte) 10)
-          .put("unknown", (byte) 255)
-          .build();
-
   private static final Logger LOGGER = LoggerFactory.getLogger(FeatureEncoderGltf.class);
 
   private static final String GML_ID = "gml_id";
@@ -728,7 +712,7 @@ public class FeatureEncoderGltf extends FeatureObjectEncoder<PropertyGltf, Featu
 
       if (withSurfaceType && context.getProperties().containsKey(SURFACE_TYPE)) {
         ByteArrayOutputStream buffer = buffers.get(PROPERTY_PREFIX + SURFACE_TYPE);
-        buffer.write(SURFACE_TYPE_ENUMS.get(surface.getSurfaceType().orElse("unknown")));
+        buffer.write(SurfaceType.of(surface.getSurfaceType()).getCode());
       }
 
       context
