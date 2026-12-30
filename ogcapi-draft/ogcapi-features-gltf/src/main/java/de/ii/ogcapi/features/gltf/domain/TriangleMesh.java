@@ -56,6 +56,9 @@ public interface TriangleMesh {
 
   List<Integer> getOutlineIndices();
 
+  /** Two coordinates for each vertex, empty if the surface has no texture. */
+  List<Double> getTextureCoordinates();
+
   @SuppressWarnings({
     "PMD.ExcessiveMethodLength",
     "PMD.NcssCount",
@@ -64,6 +67,7 @@ public interface TriangleMesh {
   })
   static TriangleMesh of(
       PolyhedralSurface polyhedralSurface,
+      List<Polygon> texturePolygons,
       double minZ,
       boolean clampToEllipsoid,
       boolean withNormals,
@@ -88,50 +92,28 @@ public interface TriangleMesh {
     List<Integer> outlineIndices = new ArrayList<>();
     double area;
     double[] normal = null;
-    for (Polygon polygon : polyhedralSurface.getValue()) {
+    List<Double> textureCoordinates = new ArrayList<>();
+    for (int p = 0; p < polyhedralSurface.getValue().size(); p++) {
+      Polygon polygon = polyhedralSurface.getValue().get(p);
       numRing = 0;
+      textureCoordinates.clear();
       data.clear();
       normals.clear();
       holeIndices.clear();
       outlineIndices.clear();
 
       // change axis order, if we have a vertical polygon; ensure we still have a right-handed CRS
-      for (LineString ring : polygon.getValue()) {
+      for (int r = 0; r < polygon.getValue().size(); r++) {
+        LineString ring = polygon.getValue().get(r);
         if (clampToEllipsoidVisitor.isPresent()) {
           ring = (LineString) ring.accept(clampToEllipsoidVisitor.get());
         }
         PositionList posList = ring.getValue();
-        double[] coordinates = posList.getCoordinates();
-        // remove consecutive duplicate points
-        int removed = 0;
-        for (int i = 0; i < posList.getNumPositions() - 1; i++) {
-          boolean done = false;
-          while (!done) {
-            if (coordinates[i * 3] == coordinates[(i + 1) * 3]
-                && coordinates[i * 3 + 1] == coordinates[(i + 1) * 3 + 1]
-                && coordinates[i * 3 + 2] == coordinates[(i + 1) * 3 + 2]) {
-              // remove position i+1
-              if ((posList.getNumPositions() - removed - i - 2) > 0) {
-                System.arraycopy(
-                    coordinates,
-                    (i + 2) * 3,
-                    coordinates,
-                    (i + 1) * 3,
-                    (posList.getNumPositions() - removed - i - 2) * 3);
-              }
-              removed++;
-              break;
-            } else {
-              done = true;
-            }
-          }
-        }
-
-        if (removed > 0) {
+        int[] distinct = getDistinctPositions(posList.getCoordinates());
+        if (distinct.length < posList.getNumPositions()) {
           posList =
               PositionList.of(
-                  posList.getAxes(),
-                  Arrays.copyOf(coordinates, (posList.getNumPositions() - removed) * 3));
+                  posList.getAxes(), selectPositions(posList.getCoordinates(), 3, distinct));
         }
 
         // skip a degenerated or colinear polygon (no area)
@@ -207,6 +189,17 @@ public interface TriangleMesh {
 
         data.addAll(Arrays.stream(coords).boxed().toList());
 
+        if (!texturePolygons.isEmpty()) {
+          PositionList texturePositions = texturePolygons.get(p).getValue().get(r).getValue();
+          int dimension = texturePositions.getAxes().size();
+          double[] textureRing =
+              selectPositions(texturePositions.getCoordinates(), dimension, distinct);
+          for (int i = 0; i < distinct.length; i++) {
+            textureCoordinates.add(textureRing[i * dimension]);
+            textureCoordinates.add(textureRing[i * dimension + 1]);
+          }
+        }
+
         if (withNormals) {
           if (Objects.isNull(normal)) {
             // skip polygon
@@ -227,10 +220,11 @@ public interface TriangleMesh {
 
         if (withOutline && coords.length > 6) {
           int l = coords.length;
+          int start = (data.size() - l) / 3;
           for (int i = 0; i < l / 3; i++) {
             // also include closing edge
-            outlineIndices.add(i);
-            outlineIndices.add(i < l / 3 - 1 ? i + 1 : 0);
+            outlineIndices.add(start + i);
+            outlineIndices.add(start + (i < l / 3 - 1 ? i + 1 : 0));
           }
         }
 
@@ -275,6 +269,7 @@ public interface TriangleMesh {
       }
       builder.addAllVertices(data);
       builder.addAllNormals(normals);
+      builder.addAllTextureCoordinates(textureCoordinates);
       if (withOutline) {
         for (int outlineIndex : outlineIndices) {
           builder.addOutlineIndices(startIndex + vertexCountSurface + outlineIndex);
@@ -285,6 +280,25 @@ public interface TriangleMesh {
     }
 
     return builder.build();
+  }
+
+  /** The positions of a ring without consecutive duplicate points. */
+  private static int[] getDistinctPositions(double[] coordinates) {
+    return IntStream.range(0, coordinates.length / 3)
+        .filter(
+            i ->
+                i == 0
+                    || coordinates[i * 3] != coordinates[(i - 1) * 3]
+                    || coordinates[i * 3 + 1] != coordinates[(i - 1) * 3 + 1]
+                    || coordinates[i * 3 + 2] != coordinates[(i - 1) * 3 + 2])
+        .toArray();
+  }
+
+  private static double[] selectPositions(double[] coordinates, int dimension, int[] positions) {
+    return Arrays.stream(positions)
+        .flatMap(i -> IntStream.range(i * dimension, (i + 1) * dimension))
+        .mapToDouble(i -> coordinates[i])
+        .toArray();
   }
 
   private static List<Integer> triangulateWithJts(

@@ -10,8 +10,10 @@ package de.ii.ogcapi.features.gltf.app;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.immutables.value.Value;
 
 @Value.Modifiable
@@ -49,6 +51,42 @@ public class StateGltf {
 
   @Value.Default
   List<Integer> getOutline() {
+    return new ArrayList<>();
+  }
+
+  /** The positions in the images, two coordinates for each vertex; empty without textures. */
+  @Value.Default
+  List<Double> getTextureCoordinates() {
+    return new ArrayList<>();
+  }
+
+  /** The image for each vertex, an empty string without an image; empty without textures. */
+  @Value.Default
+  List<String> getTextureIds() {
+    return new ArrayList<>();
+  }
+
+  /** For each surface, the id of the first surface of the same building. */
+  @Value.Default
+  List<Integer> getFirstSurfaces() {
+    return new ArrayList<>();
+  }
+
+  /** The buildings with a texture, identified by the id of the first surface. */
+  @Value.Default
+  Set<Integer> getTexturedBuildings() {
+    return new HashSet<>();
+  }
+
+  /** The encoded images by their id. */
+  @Value.Default
+  Map<String, byte[]> getTextures() {
+    return new HashMap<>();
+  }
+
+  /** The combined images, in the order of the materials that use them. */
+  @Value.Default
+  List<TextureAtlas> getTextureAtlases() {
     return new ArrayList<>();
   }
 

@@ -31,6 +31,31 @@ import jakarta.inject.Singleton;
  *     and
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
  *     The properties are stored in binary tables.
+ *     <p>## Textures
+ *     <p>With the option `withTextures`, the surfaces have textures, if the feature type has the
+ *     following properties:
+ *     <p><code>
+ * - `textures`: an array of objects, the images of the building. The properties are `id`, a
+ *   unique identifier of the image, and `image`, a string with the base64-encoded image (JPEG or PNG).
+ * - `textureId` in each object in `surfaces`: the `id` of the image.
+ * - `lod2TextureCoordinates` or `lod3TextureCoordinates` in each object in `surfaces`: a `MULTI_POLYGON`
+ *   with the same polygons, rings and points as `lod2MultiSurface` or `lod3MultiSurface`. The
+ *   coordinates are the positions in the image, between 0 and 1, from left to right and from bottom
+ *   to top.
+ *     </code>
+ *     <p>For the geometry and the texture coordinates `forcePolygonCCW` must be `false`. For the
+ *     texture coordinates `nativeCrs` must be set to `code: 0`, because the coordinates are not
+ *     transformed. The values can be large, use the transformation `remove: ALWAYS` for the
+ *     additional properties in the other feature encodings.
+ *     <p>The images are combined into one image for each model. Surfaces without a texture are
+ *     gray. Models with textures use the glTF 2.0 extension
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
+ *     because the images already contain light and shadow.
+ *     <p>If `withSurfaceType` is also enabled, each surface has the additional property
+ *     `hasTexture`. It is `true` for all surfaces of a building, if at least one of them has a
+ *     texture in the model. In 3D Tiles, a style can use the property to set colors only for
+ *     buildings without textures. Use the color white for the other buildings, it does not change a
+ *     texture.
  * @scopeDe Der Baustein *Features - glTF* unterstützt glTF 2.0 als Kodierung für Features.
  *     Unterstützt werden die Objektarten `Building` und `BuildingPart`. Der Baustein *Features -
  *     glTF* bietet Unterstützung für glTF 2.0 als Feature-Kodierung. Unterstützt werden die
@@ -45,15 +70,44 @@ import jakarta.inject.Singleton;
  *     und
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
  *     Die Eigenschaften werden in binären Tabellen gespeichert.
+ *     <p>## Texturen
+ *     <p>Mit der Option `withTextures` haben die Oberflächen Texturen, wenn die Objektart die
+ *     folgenden Eigenschaften hat:
+ *     <p><code>
+ * - `textures`: ein Array von Objekten, die Bilder des Gebäudes. Die Eigenschaften sind `id`,
+ *   ein eindeutiger Identifikator des Bildes, und `image`, ein String mit dem base64-kodierten Bild
+ *   (JPEG oder PNG).
+ * - `textureId` in jedem Objekt in `surfaces`: die `id` des Bildes.
+ * - `lod2TextureCoordinates` oder `lod3TextureCoordinates` in jedem Objekt in `surfaces`: ein
+ *   `MULTI_POLYGON` mit denselben Polygonen, Ringen und Punkten wie `lod2MultiSurface` oder
+ *   `lod3MultiSurface`. Die Koordinaten sind die Positionen im Bild, zwischen 0 und 1, von links nach
+ *   rechts und von unten nach oben.
+ *     </code>
+ *     <p>Für die Geometrie und die Texturkoordinaten muss `forcePolygonCCW` auf `false` gesetzt
+ *     sein. Für die Texturkoordinaten muss `nativeCrs` auf `code: 0` gesetzt sein, weil die
+ *     Koordinaten nicht transformiert werden. Die Werte können groß sein, verwenden Sie für die
+ *     zusätzlichen Eigenschaften in den anderen Feature-Kodierungen die Transformation `remove:
+ *     ALWAYS`.
+ *     <p>Die Bilder werden für jedes Modell zu einem Bild zusammengefasst. Oberflächen ohne Textur
+ *     sind grau. Modelle mit Texturen verwenden die glTF 2.0-Erweiterung
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
+ *     weil die Bilder bereits Licht und Schatten enthalten.
+ *     <p>Wenn auch `withSurfaceType` aktiviert ist, hat jede Oberfläche die zusätzliche Eigenschaft
+ *     `hasTexture`. Der Wert ist `true` für alle Oberflächen eines Gebäudes, wenn mindestens eine
+ *     davon im Modell eine Textur hat. In 3D Tiles kann ein Style die Eigenschaft verwenden, um
+ *     Farben nur für Gebäude ohne Texturen festzulegen. Verwenden Sie für die anderen Gebäude die
+ *     Farbe Weiß, sie verändert eine Textur nicht.
  * @conformanceEn *Features - glTF* implements support for [glTF
  *     2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) with the extensions
  *     [KHR_mesh_quantization](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_mesh_quantization),
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
  *     [EXT_mesh_features](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_mesh_features),
  *     and
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
  * @conformanceDe *Features - glTF* implementiert Unterstützung für [glTF
  *     2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) mit den Erweiterungen
  *     [KHR_mesh_quantization](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_mesh_quantization),
+ *     [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_unlit),
  *     [EXT_mesh_features](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_mesh_features),
  *     und
  *     [EXT_structural_metadata](https://github.com/CesiumGS/glTF/tree/3d-tiles-next/extensions/2.0/Vendor/EXT_structural_metadata).
@@ -101,6 +155,7 @@ public class GltfBuildingBlock implements ApiBuildingBlock {
         .withOutline(false)
         .polygonOrientationNotGuaranteed(true)
         .withSurfaceType(false)
+        .withTextures(false)
         .maxMultiplicity(DEFAULT_MULTIPLICITY)
         .embedSchema(false)
         .schemaUri(null)

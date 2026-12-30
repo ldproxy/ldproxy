@@ -7,9 +7,11 @@
  */
 package de.ii.ogcapi.features.gltf.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.google.common.hash.Funnel;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Optional;
 import org.immutables.value.Value;
 
@@ -24,6 +26,7 @@ public interface Material {
         PbrMetallicRoughness.FUNNEL.funnel(from.getPbrMetallicRoughness(), into);
         from.getName().ifPresent(v -> into.putString(v, StandardCharsets.UTF_8));
         from.getDoubleSided().ifPresent(into::putBoolean);
+        from.getExtensions().keySet().forEach(v -> into.putString(v, StandardCharsets.UTF_8));
       };
 
   PbrMetallicRoughness getPbrMetallicRoughness();
@@ -31,4 +34,8 @@ public interface Material {
   Optional<String> getName();
 
   Optional<Boolean> getDoubleSided();
+
+  /** Extensions may be empty objects, they must not be dropped. */
+  @JsonInclude(value = JsonInclude.Include.NON_EMPTY, content = JsonInclude.Include.ALWAYS)
+  Map<String, Object> getExtensions();
 }

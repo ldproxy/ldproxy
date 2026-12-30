@@ -24,6 +24,7 @@ public interface Attributes {
         from.getPosition().ifPresent(into::putInt);
         from.getNormal().ifPresent(into::putInt);
         from.getFeatureId0().ifPresent(into::putInt);
+        from.getTexCoord0().ifPresent(into::putInt);
       };
 
   @JsonProperty("POSITION")
@@ -34,4 +35,7 @@ public interface Attributes {
 
   @JsonProperty("NORMAL")
   Optional<Integer> getNormal();
+
+  @JsonProperty("TEXCOORD_0")
+  Optional<Integer> getTexCoord0();
 }

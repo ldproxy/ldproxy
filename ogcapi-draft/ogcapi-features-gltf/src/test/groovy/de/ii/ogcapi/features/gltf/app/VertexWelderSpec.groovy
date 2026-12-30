@@ -19,7 +19,7 @@ class VertexWelderSpec extends Specification {
 
     def "vertices with the same attributes are merged"() {
         given:
-        def welder = new VertexWelder(C + B + A + C + B + A, UP * 6, [0] * 6)
+        def welder = new VertexWelder(C + B + A + C + B + A, UP * 6, [0] * 6, [])
 
         expect:
         welder.weld([2, 1, 0, 5, 4, 3]) == [0, 1, 2, 0, 1, 2]
@@ -30,16 +30,25 @@ class VertexWelderSpec extends Specification {
 
     def "vertices with different normals or features are kept"() {
         given:
-        def welder = new VertexWelder(A * 3, UP + SIDE + UP, [0, 0, 1])
+        def welder = new VertexWelder(A * 3, UP + SIDE + UP, [0, 0, 1], [])
 
         expect:
         welder.weld([0, 1, 2]) == [0, 1, 2]
         welder.getFeatureIds() == [0, 0, 1]
     }
 
+    def "vertices with different texture coordinates are kept"() {
+        given:
+        def welder = new VertexWelder(A * 3, UP * 3, [0] * 3, [1d, 2d, 1d, 3d, 1d, 2d])
+
+        expect:
+        welder.weld([0, 1, 2]) == [0, 1, 0]
+        welder.getTextureCoordinates() == [1d, 2d, 1d, 3d]
+    }
+
     def "vertices that are only used by the outline are kept, unused vertices are dropped"() {
         given:
-        def welder = new VertexWelder(A + B + C, [], [0] * 3)
+        def welder = new VertexWelder(A + B + C, [], [0] * 3, [])
 
         expect:
         welder.weld([0, 0, 0]) == [0, 0, 0]

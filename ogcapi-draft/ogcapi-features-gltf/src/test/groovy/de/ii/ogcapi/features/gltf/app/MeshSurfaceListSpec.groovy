@@ -101,6 +101,60 @@ class MeshSurfaceListSpec extends Specification {
         surfaces.collect { z(it) } == [3d, 7d]
     }
 
+    def "surfaces with different textures are not combined"() {
+        given:
+        def building = feature([array(["surfaces"], [
+                textured("wall", "1", coordinates()),
+                textured("wall", "2", coordinates()),
+                textured("wall", "1", coordinates()),
+                surface(["surfaces"], "wall", [lod3MultiSurface: 3d])])])
+
+        when:
+        def surfaces = MeshSurfaceList.of(building, withTextures).getMeshSurfaces()
+
+        then:
+        surfaces*.getTexture()*.orElse(null) == textures
+        surfaces*.getGeometry()*.getValue()*.size() == sizes
+        surfaces*.getTextureCoordinates()*.size() == coordinateSizes
+
+        where:
+        withTextures || textures         | sizes     | coordinateSizes
+        true         || ["1", "2", null] | [2, 1, 1] | [2, 1, 0]
+        false        || [null]           | [4]       | [0]
+    }
+
+    def "texture coordinates that do not match the geometry are ignored"() {
+        given:
+        def building = feature([array(["surfaces"], [textured("wall", "1", invalid)])])
+
+        when:
+        def surfaces = MeshSurfaceList.of(building, true).getMeshSurfaces()
+
+        then:
+        surfaces.size() == 1
+        surfaces[0].getTexture().isEmpty()
+        surfaces[0].getTextureCoordinates().isEmpty()
+
+        where:
+        invalid << [
+                MultiPolygon.of([coordinates().getValue()[0]] * 2),
+                MultiPolygon.of([Polygon.of([PositionList.of(Axes.XY, [0, 0, 1, 0, 1, 1, 0, 1, 0, 0] as double[])])])]
+    }
+
+    def "images are decoded"() {
+        given:
+        def path = ["textures"]
+        def image = { String id, String data ->
+            object(path, [
+                    property(PropertyBase.Type.VALUE, path + "id").value(id),
+                    property(PropertyBase.Type.VALUE, path + "image").value(data)])
+        }
+
+        expect: "line breaks are ignored"
+        MeshSurfaceList.getTextures(feature([array(path, [image("1", "AQID\nBAU="), image("2", null)])])) == ["1": [1, 2, 3, 4, 5] as byte[]]
+        MeshSurfaceList.getTextures(feature([])) == [:]
+    }
+
     private static double z(MeshSurface surface) {
         surface.getGeometry().getValue()[0].getValue()[0].getValue().getCoordinates()[2]
     }
@@ -120,6 +174,17 @@ class MeshSurfaceListSpec extends Specification {
         object(path, [value] + geometries.collect { name, z ->
             geometry(path + name, MultiPolygon.of([polygon(z)]))
         })
+    }
+
+    private static PropertyGltf textured(String type, String texture, MultiPolygon coordinates) {
+        def path = ["surfaces"]
+        surface(path, type, [lod3MultiSurface: 1d])
+                .addNestedProperties(property(PropertyBase.Type.VALUE, path + "textureId").value(texture))
+                .addNestedProperties(geometry(path + "lod3TextureCoordinates", coordinates))
+    }
+
+    private static MultiPolygon coordinates() {
+        MultiPolygon.of([Polygon.of([PositionList.of(Axes.XY, [0, 0, 1, 0, 1, 1, 0, 0] as double[])])])
     }
 
     private static PropertyGltf geometry(List<String> path, Geometry<?> geometry) {

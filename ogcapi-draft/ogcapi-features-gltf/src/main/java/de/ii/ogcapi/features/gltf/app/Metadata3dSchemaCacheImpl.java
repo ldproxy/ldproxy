@@ -76,6 +76,11 @@ public class Metadata3dSchemaCacheImpl implements Metadata3dSchemaCache {
                 .map(GltfConfiguration::includeSurfaceType)
                 .orElse(false)
             && withSurfaceTypes(schema);
+    boolean withTextures =
+        apiData
+            .getExtension(GltfConfiguration.class, collectionId)
+            .map(GltfConfiguration::writeTextures)
+            .orElse(false);
     Map<String, GltfPropertyDefinition> properties =
         apiData
             .getExtension(GltfConfiguration.class, collectionId)
@@ -105,6 +110,10 @@ public class Metadata3dSchemaCacheImpl implements Metadata3dSchemaCache {
 
     if (withSurfaceTypes) {
       hasSchema = addSurfaceType(schemaBuilder, classBuilder);
+
+      if (withTextures) {
+        addHasTexture(classBuilder);
+      }
     }
 
     if (!hasSchema) {
@@ -194,6 +203,12 @@ public class Metadata3dSchemaCacheImpl implements Metadata3dSchemaCache {
             .enumType(FeatureEncoderGltf.SURFACE_TYPE)
             .build());
     return hasSchema;
+  }
+
+  private static void addHasTexture(ImmutableSchemaClass.Builder classBuilder) {
+    classBuilder.putProperties(
+        FeatureEncoderGltf.HAS_TEXTURE,
+        ImmutableSchemaProperty.builder().type(Type.BOOLEAN).build());
   }
 
   private void processCodelist(
