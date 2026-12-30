@@ -8,6 +8,7 @@
 package de.ii.ogcapi.features.gltf.app;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
+import de.ii.ogcapi.features.gltf.domain.GltfConfiguration.MeshCompression;
 import de.ii.ogcapi.features.gltf.domain.ImmutableGltfConfiguration;
 import de.ii.ogcapi.foundation.domain.ApiBuildingBlock;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
@@ -95,6 +96,7 @@ public class GltfBuildingBlock implements ApiBuildingBlock {
     return new ImmutableGltfConfiguration.Builder()
         .enabled(false)
         .meshQuantization(true)
+        .meshCompression(MeshCompression.NONE)
         .withNormals(true)
         .withOutline(false)
         .polygonOrientationNotGuaranteed(true)

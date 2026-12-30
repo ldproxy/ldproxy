@@ -67,6 +67,12 @@ public class StateGltf {
     return new HashMap<>();
   }
 
+  /** The number of bytes of each index in the buffers with indices. */
+  @Value.Default
+  Map<String, Integer> getIndexStrides() {
+    return new HashMap<>();
+  }
+
   @Value.Default
   int getNextAccessorId() {
     return 0;
