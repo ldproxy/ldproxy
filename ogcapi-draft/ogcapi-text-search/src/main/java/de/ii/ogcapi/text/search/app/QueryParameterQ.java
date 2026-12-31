@@ -8,7 +8,6 @@
 package de.ii.ogcapi.text.search.app;
 
 import com.github.azahnen.dagger.annotations.AutoBind;
-import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import de.ii.ogcapi.features.core.domain.FeatureQueryParameter;
@@ -16,6 +15,7 @@ import de.ii.ogcapi.foundation.domain.ConformanceClass;
 import de.ii.ogcapi.foundation.domain.ExtensionConfiguration;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
 import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi;
+import de.ii.ogcapi.foundation.domain.ListParameterValues;
 import de.ii.ogcapi.foundation.domain.OgcApi;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.OgcApiQueryParameterBase;
@@ -101,7 +101,8 @@ public class QueryParameterQ extends OgcApiQueryParameterBase
 
     return qToCql(
         textSearchProperties,
-        Splitter.on(",").trimResults().omitEmptyStrings().splitToList(value).stream()
+        ListParameterValues.split(value).stream()
+            .filter(term -> !term.isBlank())
             .map(QueryParameterQ::normalizeWhiteSpace)
             .toList());
   }

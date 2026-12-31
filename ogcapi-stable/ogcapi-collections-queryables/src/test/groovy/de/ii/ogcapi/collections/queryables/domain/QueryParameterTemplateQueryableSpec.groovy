@@ -7,6 +7,9 @@
  */
 package de.ii.ogcapi.collections.queryables.domain
 
+import de.ii.ogcapi.foundation.domain.ExtensionConfiguration
+import de.ii.ogcapi.foundation.domain.FeatureTypeConfigurationOgcApi
+import de.ii.ogcapi.foundation.domain.OgcApiDataV2
 import de.ii.ogcapi.foundation.domain.SchemaValidator
 import de.ii.ogcapi.foundation.infra.json.SchemaValidatorImpl
 import de.ii.xtraplatform.cql.domain.AContains
@@ -14,14 +17,16 @@ import de.ii.xtraplatform.cql.domain.ArrayLiteral
 import de.ii.xtraplatform.cql.domain.Eq
 import de.ii.xtraplatform.cql.domain.ScalarLiteral
 import de.ii.xtraplatform.cql.domain.TemporalLiteral
+import de.ii.xtraplatform.entities.domain.maptobuilder.BuildableMap
 import de.ii.xtraplatform.features.domain.SchemaBase
 import io.swagger.v3.core.util.Json
 import io.swagger.v3.oas.models.media.ArraySchema
 import io.swagger.v3.oas.models.media.IntegerSchema
 import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
-import java.time.Instant
 import spock.lang.Specification
+
+import java.time.Instant
 
 class QueryParameterTemplateQueryableSpec extends Specification {
 
@@ -209,6 +214,18 @@ class QueryParameterTemplateQueryableSpec extends Specification {
         SchemaBase.Type.VALUE_ARRAY | new ArraySchema().items(new StringSchema().pattern(ID_PATTERN)) | SchemaBase.Type.STRING
     }
 
+    def 'an empty value of an array queryable is an empty string, not an empty list'() {
+        given:
+        def parameter = queryable(SchemaBase.Type.VALUE_ARRAY, new StringSchema(), SchemaBase.Type.STRING)
+
+        when:
+        def result = parameter.parse("", [:], null, Optional.empty())
+
+        then:
+        result instanceof AContains
+        ((ArrayLiteral) ((AContains) result).getArgs().get(1)).getValue() == [ScalarLiteral.of("")]
+    }
+
     def 'a timestamp with an offset is converted to UTC'() {
         given:
         def parameter = queryable(SchemaBase.Type.DATETIME)
@@ -261,5 +278,83 @@ class QueryParameterTemplateQueryableSpec extends Specification {
         valueType                  | value                                              || expected
         SchemaBase.Type.DATE       | "2020-01-01,2021-02-28"                            || ["2020-01-01", "2021-02-28"]
         SchemaBase.Type.DATETIME   | "2020-01-01T10:00:00+01:00,2020-01-01T10:00:00Z"   || ["2020-01-01T09:00:00Z", "2020-01-01T10:00:00Z"]
+    }
+
+    def statusQueryable(SchemaBase.Type type = SchemaBase.Type.STRING, SchemaBase.Type valueType = null) {
+        def builder = new ImmutableQueryParameterTemplateQueryable.Builder()
+                .apiId("api")
+                .collectionId("pand")
+                .name("status")
+                .description("the status")
+                .schema(new StringSchema()._enum(["Pand in gebruik", "Verbouwing pand", "Pand gesloopt"]))
+                .schemaValidator(new SchemaValidatorImpl())
+                .type(type)
+        if (valueType != null) {
+            builder.valueType(valueType)
+        }
+        return builder.build()
+    }
+
+    def apiData(boolean filter) {
+        ExtensionConfiguration extension = Stub(ExtensionConfiguration)
+        extension.getBuildingBlock() >> "FILTER"
+        extension.getEnabled() >> filter
+        FeatureTypeConfigurationOgcApi collection = Stub(FeatureTypeConfigurationOgcApi)
+        collection.getMergedExtensions() >> [extension]
+        OgcApiDataV2 apiData = Stub(OgcApiDataV2)
+        BuildableMap collections = Stub(BuildableMap)
+        collections.get("pand") >> collection
+        apiData.getCollections() >> collections
+        return apiData
+    }
+
+    def 'a list of valid values for a single value says how to select several values with a filter'() {
+        given:
+        def parameter = statusQueryable()
+
+        when:
+        def result = parameter.validate(apiData(true), Optional.of("pand"), ["Pand in gebruik,Verbouwing pand"])
+
+        then:
+        result.isPresent()
+        result.get().startsWith("Parameter value '[Pand in gebruik,Verbouwing pand]' is invalid for parameter 'status'")
+        result.get().endsWith(" The parameter takes one value, not a list. For several values use the parameter 'filter', for example: status IN ('Pand in gebruik','Verbouwing pand')")
+    }
+
+    def 'for an array queryable the example selects any of the values'() {
+        given:
+        def parameter = statusQueryable(SchemaBase.Type.VALUE_ARRAY, SchemaBase.Type.STRING)
+
+        when:
+        def result = parameter.validate(apiData(true), Optional.of("pand"), ["Pand in gebruik,Verbouwing pand"])
+
+        then:
+        result.get().endsWith("for example: A_OVERLAPS(status,('Pand in gebruik','Verbouwing pand'))")
+    }
+
+    def 'without filtering the message only says that the parameter takes one value'() {
+        given:
+        def parameter = statusQueryable()
+
+        when:
+        def result = parameter.validate(apiData(false), Optional.of("pand"), ["Pand in gebruik,Verbouwing pand"])
+
+        then:
+        result.get().endsWith(" The parameter takes one value, not a list.")
+    }
+
+    def 'a list with an invalid value and a single invalid value keep the message of the schema'() {
+        given:
+        def parameter = statusQueryable()
+
+        when:
+        def list = parameter.validate(apiData(true), Optional.of("pand"), ["Pand in gebruik,Bouw gestart"])
+        def single = parameter.validate(apiData(true), Optional.of("pand"), ["Bouw gestart"])
+        def valid = parameter.validate(apiData(true), Optional.of("pand"), ["Verbouwing pand"])
+
+        then:
+        !list.get().contains("takes one value")
+        !single.get().contains("takes one value")
+        valid.isEmpty()
     }
 }

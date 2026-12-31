@@ -45,12 +45,14 @@ import java.util.concurrent.ConcurrentMap;
  * @langEn The properties that should be included for each feature. The parameter value is a
  *     comma-separated list of property names. The name of an object selects the whole object, a
  *     path such as `address.street` selects only that member of the object. By default, all feature
- *     properties with a value are returned. An empty value selects no property.
+ *     properties with a value are returned. An empty value selects no property. In formats with a
+ *     separate feature identifier, for example GeoJSON or GML, the identifier is always included.
  * @langDe Die Eigenschaften, die für jedes Feature enthalten sein sollen. Der Parameterwert ist
  *     eine kommagetrennte Liste von Eigenschaftsnamen. Der Name eines Objekts wählt das ganze
  *     Objekt aus, ein Pfad wie `address.street` nur dieses Element des Objekts. Standardmäßig
  *     werden alle Feature-Eigenschaften mit einem Wert zurückgegeben. Ein leerer Wert wählt keine
- *     Eigenschaft aus.
+ *     Eigenschaft aus. In Formaten mit einem eigenen Feature-Identifikator, zum Beispiel GeoJSON
+ *     oder GML, ist dieser immer enthalten.
  */
 @Singleton
 @AutoBind
@@ -86,7 +88,7 @@ public class QueryParameterProperties extends OgcApiQueryParameterBase
 
   @Override
   public String getDescription() {
-    return "The properties that should be included for each feature. The parameter value is a comma-separated list of property names. The name of an object selects the whole object, a path such as 'address.street' selects only that member of the object. By default, all feature properties with a value are returned. An empty value selects no property.";
+    return "The properties that should be included for each feature. The parameter value is a comma-separated list of property names. The name of an object selects the whole object, a path such as 'address.street' selects only that member of the object. By default, all feature properties with a value are returned. An empty value selects no property. In formats with a separate feature identifier, for example GeoJSON or GML, the identifier is always included.";
   }
 
   @Override
