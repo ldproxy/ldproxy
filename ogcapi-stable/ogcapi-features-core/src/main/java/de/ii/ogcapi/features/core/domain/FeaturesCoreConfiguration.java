@@ -274,6 +274,30 @@ public interface FeaturesCoreConfiguration
   Optional<Extent> getExtent();
 
   /**
+   * @langEn Maximum number of clusters in the spatial extent of a collection. With a value of 2 or
+   *     more, the bounding boxes of the areas with data are listed in `extent.spatial.bbox` after
+   *     the overall bounding box, if the features of the collection are in several separate areas.
+   *     Without a value or with a smaller value, only the overall bounding box is provided. The
+   *     spatial extent of the dataset lists the combined clusters of all collections; a collection
+   *     without clusters is included with its overall bounding box. Has no effect, if the spatial
+   *     extent is not computed from the data, and is only supported for SQL feature providers with
+   *     the dialects `PGIS` and `GPKG`.
+   * @langDe Maximale Anzahl von Clustern in der räumlichen Ausdehnung einer Collection. Bei einem
+   *     Wert ab 2 werden in `extent.spatial.bbox` nach der Bounding Box der gesamten Daten die
+   *     Bounding Boxes der Gebiete mit Daten aufgelistet, wenn die Features der Collection in
+   *     mehreren getrennten Gebieten liegen. Ohne Angabe oder bei einem kleineren Wert wird nur die
+   *     Bounding Box der gesamten Daten angegeben. In der räumlichen Ausdehnung des Datensatzes
+   *     werden die zusammengefassten Cluster aller Collections aufgelistet; eine Collection ohne
+   *     Cluster geht mit der Bounding Box ihrer gesamten Daten ein. Die Option hat keine Wirkung,
+   *     wenn die räumliche Ausdehnung nicht aus den Daten berechnet wird, und wird nur für
+   *     SQL-Feature-Provider mit den Dialekten `PGIS` und `GPKG` unterstützt.
+   * @default null
+   * @since v4.10
+   */
+  @Nullable
+  Integer getExtentClusters();
+
+  /**
    * @langEn Controls whether coordinates are limited to a certain number of places depending on the
    *     coordinate reference system used. The unit of measurement and the corresponding number of
    *     decimal places must be specified. Example: `{ "metre" : 2, "degree" : 7 }`. Valid units of

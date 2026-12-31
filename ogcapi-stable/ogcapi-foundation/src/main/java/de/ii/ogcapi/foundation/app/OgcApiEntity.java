@@ -17,6 +17,7 @@ import de.ii.ogcapi.foundation.domain.ApiMediaType;
 import de.ii.ogcapi.foundation.domain.ChangingItemCount;
 import de.ii.ogcapi.foundation.domain.ChangingLastModified;
 import de.ii.ogcapi.foundation.domain.ChangingSpatialExtent;
+import de.ii.ogcapi.foundation.domain.ChangingSpatialExtentClusters;
 import de.ii.ogcapi.foundation.domain.ChangingTemporalExtent;
 import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.FormatExtension;
@@ -43,6 +44,7 @@ import de.ii.xtraplatform.services.domain.ServicesContext;
 import jakarta.ws.rs.core.MediaType;
 import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -292,6 +294,62 @@ public class OgcApiEntity extends AbstractService<OgcApiDataV2> implements OgcAp
   public boolean updateSpatialExtent(String collectionId, BoundingBox bbox) {
     return getChangingData()
         .update(ChangingSpatialExtent.class, collectionId, ChangingSpatialExtent.of(bbox));
+  }
+
+  @Override
+  public List<BoundingBox> getSpatialExtentClusters() {
+    if (getChangingData().get(ChangingSpatialExtent.class, API_EXTENT).isPresent()) {
+      return List.of();
+    }
+
+    List<ChangingSpatialExtentClusters> clusters = new ArrayList<>();
+    List<BoundingBox> extents = new ArrayList<>();
+
+    for (String collectionId : getData().getCollections().keySet()) {
+      getChangingData()
+          .get(ChangingSpatialExtentClusters.class, collectionId)
+          .ifPresentOrElse(
+              clusters::add, () -> getSpatialExtent(collectionId).ifPresent(extents::add));
+    }
+
+    return ChangingSpatialExtentClusters.combine(clusters, extents);
+  }
+
+  @Override
+  public List<BoundingBox> getSpatialExtentClusters(String collectionId) {
+    return getChangingData()
+        .get(ChangingSpatialExtentClusters.class, collectionId)
+        .map(ChangingValue::getValue)
+        .orElse(List.of());
+  }
+
+  @Override
+  public void setSpatialExtentClusters(
+      String collectionId, List<BoundingBox> clusters, int maxClusters) {
+    getChangingData()
+        .put(
+            ChangingSpatialExtentClusters.class,
+            collectionId,
+            ChangingSpatialExtentClusters.of(clusters, maxClusters));
+  }
+
+  @Override
+  public boolean updateSpatialExtentClusters(String collectionId, BoundingBox bbox) {
+    return getChangingData()
+        .get(ChangingSpatialExtentClusters.class, collectionId)
+        .map(
+            clusters ->
+                getChangingData()
+                    .update(
+                        ChangingSpatialExtentClusters.class,
+                        collectionId,
+                        ChangingSpatialExtentClusters.of(List.of(bbox), clusters.getMaxClusters())))
+        .orElse(false);
+  }
+
+  @Override
+  public void removeSpatialExtentClusters(String collectionId) {
+    getChangingData().remove(ChangingSpatialExtentClusters.class, collectionId);
   }
 
   @Override

@@ -41,12 +41,17 @@ public interface OgcApiExtent {
       Optional<BoundingBox> spatial,
       Optional<double[]> storageCrsBbox,
       Optional<TemporalExtent> temporal) {
+    return ofSpatial(spatial.map(bbox -> OgcApiExtentSpatial.of(bbox, storageCrsBbox)), temporal);
+  }
+
+  static Optional<OgcApiExtent> ofSpatial(
+      Optional<OgcApiExtentSpatial> spatial, Optional<TemporalExtent> temporal) {
     if (spatial.isEmpty() && temporal.isEmpty()) {
       return Optional.empty();
     }
 
     ImmutableOgcApiExtent.Builder builder = ImmutableOgcApiExtent.builder();
-    spatial.ifPresent(bbox -> builder.spatial(OgcApiExtentSpatial.of(bbox, storageCrsBbox)));
+    builder.spatial(spatial);
     temporal.ifPresent(interval -> builder.temporal(OgcApiExtentTemporal.of(interval)));
     return Optional.of(builder.build());
   }

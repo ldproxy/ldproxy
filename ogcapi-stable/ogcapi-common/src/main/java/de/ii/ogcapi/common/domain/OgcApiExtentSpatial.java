@@ -8,12 +8,15 @@
 package de.ii.ogcapi.common.domain;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.google.common.collect.ImmutableList;
 import com.google.common.hash.Funnel;
 import de.ii.ogcapi.foundation.domain.ApiInfo;
 import de.ii.xtraplatform.crs.domain.BoundingBox;
 import de.ii.xtraplatform.crs.domain.OgcCrs;
+import de.ii.xtraplatform.features.domain.ExtentClusters;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import org.immutables.value.Value;
 
@@ -50,11 +53,39 @@ public interface OgcApiExtentSpatial {
     return of(bbox, Optional.empty());
   }
 
+  /**
+   * @param spatialExtent the overall bounding box
+   * @param clusters the bounding boxes of the clusters, may be empty
+   * @return the overall bounding box, followed by the bounding boxes of the clusters, if there is
+   *     more than one; empty, if there is no overall bounding box
+   */
+  static List<BoundingBox> withClusters(
+      Optional<BoundingBox> spatialExtent, List<BoundingBox> clusters) {
+    if (spatialExtent.isEmpty() || clusters.size() < 2) {
+      return spatialExtent.stream().toList();
+    }
+
+    // the first bounding box is the union of the other bounding boxes
+    return ImmutableList.<BoundingBox>builder()
+        .add(ExtentClusters.union(clusters))
+        .addAll(clusters)
+        .build();
+  }
+
   static OgcApiExtentSpatial of(BoundingBox bbox, Optional<double[]> storageCrsBbox) {
+    return of(List.of(bbox), storageCrsBbox.map(List::of));
+  }
+
+  /**
+   * @param bboxes the overall bounding box, optionally followed by the bounding boxes of clusters
+   * @param storageCrsBboxes the same bounding boxes in the storage CRS
+   */
+  static OgcApiExtentSpatial of(
+      List<BoundingBox> bboxes, Optional<List<double[]>> storageCrsBboxes) {
     return ImmutableOgcApiExtentSpatial.builder()
-        .bbox(new double[][] {bbox.toArray()})
-        .storageCrsBbox(storageCrsBbox.map(storageBbox -> new double[][] {storageBbox}))
-        .crs(bbox.is3d() ? OgcCrs.CRS84h_URI : OgcCrs.CRS84_URI)
+        .bbox(bboxes.stream().map(BoundingBox::toArray).toArray(double[][]::new))
+        .storageCrsBbox(storageCrsBboxes.map(boxes -> boxes.toArray(double[][]::new)))
+        .crs(bboxes.get(0).is3d() ? OgcCrs.CRS84h_URI : OgcCrs.CRS84_URI)
         .build();
   }
 }

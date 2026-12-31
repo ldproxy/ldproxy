@@ -18,6 +18,10 @@ import de.ii.ogcapi.foundation.domain.ImmutableTemporalExtent;
 import de.ii.ogcapi.foundation.domain.Link;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
 import de.ii.ogcapi.foundation.domain.TemporalExtent;
+import de.ii.ogcapi.html.domain.ImmutableMapClient;
+import de.ii.ogcapi.html.domain.ImmutableSource;
+import de.ii.ogcapi.html.domain.ImmutableStyle;
+import de.ii.ogcapi.html.domain.MapClient;
 import de.ii.ogcapi.html.domain.OgcApiView;
 import de.ii.xtraplatform.crs.domain.BoundingBox;
 import de.ii.xtraplatform.crs.domain.OgcCrs;
@@ -25,6 +29,7 @@ import de.ii.xtraplatform.features.domain.FeatureTypeConfiguration;
 import de.ii.xtraplatform.web.domain.URICustomizer;
 import java.net.URISyntaxException;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -65,15 +70,51 @@ public abstract class OgcApiDatasetView extends OgcApiView {
 
   @Value.Derived
   public Optional<BoundingBox> rawBbox() {
+    return rawBboxes().stream().findFirst();
+  }
+
+  /** The overall bounding box, followed by the bounding boxes of the clusters, if there are any. */
+  @Value.Derived
+  public List<BoundingBox> rawBboxes() {
     return extent()
         .flatMap(OgcApiExtent::getSpatial)
         .map(OgcApiExtentSpatial::getBbox)
         .map(
-            v ->
-                v[0].length == 4
-                    ? BoundingBox.of(v[0][0], v[0][1], v[0][2], v[0][3], OgcCrs.CRS84)
-                    : BoundingBox.of(
-                        v[0][0], v[0][1], v[0][2], v[0][3], v[0][4], v[0][5], OgcCrs.CRS84h));
+            bboxes ->
+                Arrays.stream(bboxes)
+                    .map(
+                        v ->
+                            v.length == 4
+                                ? BoundingBox.of(v[0], v[1], v[2], v[3], OgcCrs.CRS84)
+                                : BoundingBox.of(v[0], v[1], v[2], v[3], v[4], v[5], OgcCrs.CRS84h))
+                    .toList())
+        .orElse(List.of());
+  }
+
+  /** A map with the spatial extent and the clusters in the extent, if there are any. */
+  protected MapClient extentMapClient() {
+    ImmutableMapClient.Builder map =
+        new ImmutableMapClient.Builder()
+            .backgroundUrl(Optional.ofNullable(htmlConfig().getBasemapUrl()))
+            .attribution(Optional.ofNullable(htmlConfig().getBasemapAttribution()))
+            .bounds(Optional.ofNullable(this.getBbox()))
+            .isInteractive(false);
+
+    if (rawBboxes().size() < 2) {
+      return map.drawBounds(true)
+          .defaultStyle(new ImmutableStyle.Builder().color("red").build())
+          .build();
+    }
+
+    return map.data(
+            new ImmutableSource.Builder()
+                .type(MapClient.Source.TYPE.geojson)
+                .url(ExtentGeoJson.of(rawBboxes()))
+                .isData(true)
+                .build())
+        .defaultStyle(
+            new ImmutableStyle.Builder().color("red").lineWidth(1).circleRadius(4).build())
+        .build();
   }
 
   protected OgcApiDatasetView(String templateName) {

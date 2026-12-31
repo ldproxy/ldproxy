@@ -98,6 +98,51 @@ public interface OgcApi extends Service {
   boolean updateSpatialExtent(String collectionId, BoundingBox bbox);
 
   /**
+   * Determine where the data of the dataset is located within its spatial extent. The clusters of
+   * all collections are combined, a collection without clusters is represented by its spatial
+   * extent.
+   *
+   * @return the bounding boxes in the default CRS; empty, if no collection has clusters or if the
+   *     spatial extent of the dataset has been set
+   */
+  List<BoundingBox> getSpatialExtentClusters();
+
+  /**
+   * Determine where the data of a collection is located within its spatial extent. Every feature is
+   * completely inside one of the bounding boxes.
+   *
+   * @param collectionId the name of the feature type
+   * @return the bounding boxes in the default CRS; empty, if no clusters have been set
+   */
+  List<BoundingBox> getSpatialExtentClusters(String collectionId);
+
+  /**
+   * Set the clusters in the spatial extent of a collection.
+   *
+   * @param collectionId the name of the feature type
+   * @param clusters the bounding boxes; empty, if the collection has no data
+   * @param maxClusters the maximum number of clusters after updates
+   */
+  void setSpatialExtentClusters(String collectionId, List<BoundingBox> clusters, int maxClusters);
+
+  /**
+   * Extend the clusters in the spatial extent of a collection. Has no effect, if no clusters have
+   * been set.
+   *
+   * @param collectionId the name of the feature type
+   * @param bbox the extent
+   * @return {@code true} if the value changed
+   */
+  boolean updateSpatialExtentClusters(String collectionId, BoundingBox bbox);
+
+  /**
+   * Remove the clusters in the spatial extent of a collection.
+   *
+   * @param collectionId the name of the feature type
+   */
+  void removeSpatialExtentClusters(String collectionId);
+
+  /**
    * Set temporal extent of the dataset, independent of the temporal extents of the collections.
    *
    * @param temporalExtent the extent
