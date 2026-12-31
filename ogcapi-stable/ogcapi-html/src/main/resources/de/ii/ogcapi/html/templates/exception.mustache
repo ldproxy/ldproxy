@@ -1,15 +1,15 @@
 {{> htmlStart}}
 
 <body>
-<div class="container py-4">
-    <h2>HTTP Error {{status}}: {{title}}</h2>
+<main class="container py-4">
+    <h1 class="h2">HTTP Error {{status}}: {{title}}</h1>
     <br>
     <div>{{detail}}</div>
     <br>
     {{#instance}}<div><em>Request: {{.}}</em></div>{{/instance}}
     <br>
     {{#type}}<div>Type: {{.}}</div>{{/type}}
-</div>
+</main>
 </body>
 
 {{> htmlEnd}}

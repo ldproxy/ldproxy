@@ -59,12 +59,16 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
   }
 
   private HtmlConfiguration getHtmlConfigurationDefaults() {
+    return getHtmlConfigurationDefaults(defaultsStore);
+  }
+
+  static HtmlConfiguration getHtmlConfigurationDefaults(EntityDataDefaultsStore defaultsStore) {
     EntityDataBuilder<?> builder =
         defaultsStore.getBuilder(
             Identifier.from(
                 EntityDataDefaultsStore.EVENT_TYPE,
                 Service.TYPE,
-                OgcApiDataV2.SERVICE_TYPE.toLowerCase()));
+                OgcApiDataV2.SERVICE_TYPE.toLowerCase(Locale.ROOT)));
     if (builder instanceof ImmutableOgcApiDataV2.Builder) {
       ImmutableOgcApiDataV2 defaults =
           ((ImmutableOgcApiDataV2.Builder) builder.fillRequiredFieldsWithPlaceholders()).build();
@@ -97,7 +101,7 @@ public class ApiCatalogProviderHtml extends ApiCatalogProvider {
     ApiCatalog apiCatalog = getCatalog(apis, uriCustomizer, language, queryParameters, user);
 
     // TODO: map in caller
-    return Response.ok()
+    return withLinkHeaders(Response.ok(), apiCatalog)
         .entity(
             new ImmutableServiceOverviewView.Builder()
                 .uriCustomizer(uriCustomizer)

@@ -33,6 +33,11 @@ import java.util.Optional;
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
  *     and
  *     [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
+ *     <p>The `/{apiId}/mcp/server-card` endpoint returns the server card of the MCP server (MCP
+ *     extension [Server Card](https://github.com/modelcontextprotocol/ext-server-card)): its name,
+ *     version and description and how to connect to it. Clients that discover the server before
+ *     they connect read it; the building block [Discovery](discovery.md) lists it in the AI catalog
+ *     and the API catalog of the deployment.
  *     <p>The `/{apiId}/mcp/schema` endpoint only has informational character and can be used to
  *     check the generated MCP definitions.
  * @scopeDe Dieser Baustein leitet automatisch MCP Tool-Definitionen aus den ausgewählten
@@ -42,12 +47,17 @@ import java.util.Optional;
  *     [Claude](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
  *     und
  *     [ChatGPT](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
+ *     <p>Der Endpunkt `/{apiId}/mcp/server-card` liefert die Server-Card des MCP-Servers
+ *     (MCP-Erweiterung [Server Card](https://github.com/modelcontextprotocol/ext-server-card)):
+ *     seinen Namen, seine Version und Beschreibung und wie man sich mit ihm verbindet. Clients, die
+ *     den Server vor dem Verbinden ermitteln, lesen sie; der Baustein [Discovery](discovery.md)
+ *     führt sie im KI-Katalog und im API-Katalog des Deployments auf.
  *     <p>Der Endpunkt `/{apiId}/mcp/schema` hat nur informativen Charakter und kann verwendet
  *     werden, um die generierten MCP-Definitionen zu überprüfen.
  * @ref:cfg {@link de.ii.ogcapi.mcp.domain.McpConfiguration}
  * @ref:cfgProperties {@link de.ii.ogcapi.mcp.domain.ImmutableMcpConfiguration}
  * @ref:endpoints {@link de.ii.ogcapi.mcp.app.EndpointMcp}, {@link
- *     de.ii.ogcapi.mcp.app.EndpointMcpSchema}
+ *     de.ii.ogcapi.mcp.app.EndpointMcpServerCard}, {@link de.ii.ogcapi.mcp.app.EndpointMcpSchema}
  */
 @Singleton
 @AutoBind

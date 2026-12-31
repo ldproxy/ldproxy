@@ -17,6 +17,7 @@ import de.ii.ogcapi.foundation.domain.ExtensionRegistry;
 import de.ii.ogcapi.foundation.domain.ExternalDocumentation;
 import de.ii.ogcapi.foundation.domain.FoundationConfiguration;
 import de.ii.ogcapi.foundation.domain.OgcApiDataV2;
+import de.ii.ogcapi.oas30.domain.ExtendableOpenApiDefinition;
 import de.ii.ogcapi.oas30.domain.OpenApiExtension;
 import de.ii.xtraplatform.auth.domain.Oidc;
 import de.ii.xtraplatform.base.domain.AppContext;
@@ -73,7 +74,27 @@ public class ExtendableOpenApiDefinitionImpl implements ExtendableOpenApiDefinit
       String type, URICustomizer requestUriCustomizer, OgcApiDataV2 apiData) {
 
     boolean pretty = true;
+    OpenAPI openAPI = getOpenApiModel(requestUriCustomizer, apiData);
 
+    try {
+      if (StringUtils.isNotBlank(type) && "yaml".equalsIgnoreCase(type.trim())) {
+        return Response.ok()
+            .entity(pretty ? Yaml.pretty(openAPI) : Yaml.mapper().writeValueAsString(openAPI))
+            .type(OpenApiYaml.MEDIA_TYPE.type())
+            .build();
+      } else {
+        return Response.ok()
+            .entity(pretty ? Json.pretty(openAPI) : Json.mapper().writeValueAsString(openAPI))
+            .type(OpenApiJson.MEDIA_TYPE.type())
+            .build();
+      }
+    } catch (IOException e) {
+      throw new RuntimeException("OpenAPI document could not be created", e);
+    }
+  }
+
+  @Override
+  public OpenAPI getOpenApiModel(URICustomizer requestUriCustomizer, OgcApiDataV2 apiData) {
     try {
       OpenAPI openAPI =
           Json.mapper()
@@ -184,17 +205,7 @@ public class ExtendableOpenApiDefinitionImpl implements ExtendableOpenApiDefinit
 
       addOperationTags(openAPI);
 
-      if (StringUtils.isNotBlank(type) && "yaml".equalsIgnoreCase(type.trim())) {
-        return Response.ok()
-            .entity(pretty ? Yaml.pretty(openAPI) : Yaml.mapper().writeValueAsString(openAPI))
-            .type(OpenApiYaml.MEDIA_TYPE.type())
-            .build();
-      } else {
-        return Response.ok()
-            .entity(pretty ? Json.pretty(openAPI) : Json.mapper().writeValueAsString(openAPI))
-            .type(OpenApiJson.MEDIA_TYPE.type())
-            .build();
-      }
+      return openAPI;
     } catch (IOException e) {
       throw new RuntimeException("OpenAPI document could not be created", e);
     }

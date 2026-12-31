@@ -44,6 +44,7 @@ public abstract class Link {
           .put("model/gltf-binary", "glTF")
           .put("text/html", "HTML")
           .put("text/csv", "CSV")
+          .put("text/markdown", "Markdown")
           .put("application/flatgeobuf", "FlatGeobuf")
           .put("application/gml+xml", "GML")
           .put("application/xml", "XML")
